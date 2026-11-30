@@ -160,6 +160,20 @@ var PRESETS = {
 		],
 		ips: []
 	},
+	claude_code: {
+		name: 'Claude Code',
+		tag: 'claude_code',
+		domains: [
+			'api.anthropic.com',
+			'claude.ai',
+			'claude.com',
+			'assets-proxy.anthropic.com',
+			'mcp-proxy.anthropic.com',
+			'bridge.claudeusercontent.com',
+			'frame.claudeusercontent.com'
+		],
+		ips: []
+	},
 	canva: {
 		name: 'Canva',
 		tag: 'canva',
@@ -189,7 +203,7 @@ var PRESETS = {
 	}
 };
 
-var PRESET_ORDER = [ 'telegram', 'youtube', 'instagram', 'tiktok', 'twitter', 'discord', 'openai', 'canva', 'playstation' ];
+var PRESET_ORDER = [ 'telegram', 'youtube', 'instagram', 'tiktok', 'twitter', 'discord', 'openai', 'claude_code', 'canva', 'playstation' ];
 
 function runApply() {
 	return fs.exec_direct('/usr/bin/podkopchikctl', [ 'apply' ]);
@@ -210,6 +224,8 @@ function presetLabel(key) {
 		return _('Discord');
 	if (key == 'openai')
 		return _('OpenAI / ChatGPT / Codex');
+	if (key == 'claude_code')
+		return _('Claude Code');
 	if (key == 'canva')
 		return _('Canva');
 	if (key == 'playstation')

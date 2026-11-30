@@ -73,6 +73,7 @@ const expected = {
 	twitter: { domains: 19, ips: 0 },
 	discord: { domains: 11, ips: 0 },
 	openai: { domains: 14, ips: 0 },
+	claude_code: { domains: 7, ips: 0 },
 	canva: { domains: 10, ips: 0 },
 	playstation: { domains: 3, ips: 0 }
 };
@@ -144,6 +145,24 @@ before = sectionSignature();
 second = api.addPresetToUci('playstation', 'direct');
 assert(second.added === 0 && second.skipped === 3 && sectionSignature() === before,
 	'Reapplying Sony PlayStation to the same target should not alter its rules');
+
+reset();
+assert(api.PRESET_ORDER.includes('claude_code'), 'Claude Code should appear in the preset selector');
+first = api.addPresetToUci('claude_code', 'gerwarp');
+const claudeGroup = domainRules()[0];
+assert(claudeGroup.group_name === 'Claude Code' && claudeGroup.group_tag === 'claude_code' && claudeGroup.target === 'gerwarp',
+	'Claude Code should create a named group on the selected target');
+const suffixes = domainsInRules();
+const matchesClaude = host => suffixes.some(suffix => host === suffix || host.endsWith('.' + suffix));
+for (const host of ['api.anthropic.com', 'claude.ai', 'platform.claude.com', 'sso.claude.com', 'downloads.claude.ai',
+	'assets-proxy.anthropic.com', 'mcp-proxy.anthropic.com', 'bridge.claudeusercontent.com', 'test.frame.claudeusercontent.com'])
+	assert(matchesClaude(host), 'Claude Code missing host: ' + host);
+for (const host of ['github.com', 'registry.npmjs.org', 'storage.googleapis.com', 'unrelated.anthropic.com', 'unrelated.claudeusercontent.com'])
+	assert(!matchesClaude(host), 'Claude Code should not reroute ' + host);
+before = sectionSignature();
+second = api.addPresetToUci('claude_code', 'gerwarp');
+assert(second.added === 0 && second.skipped === first.added && sectionSignature() === before,
+	'Reapplying Claude Code to the same target should not alter its rules');
 
 assert(/fs\.exec_direct\('\/usr\/bin\/podkopchikctl',\s*\[\s*'apply'\s*\]\)/.test(source), 'Preset page must call podkopchikctl apply');
 assert(/ui\.changes\.apply/.test(source), 'Preset page must apply LuCI UCI changes');

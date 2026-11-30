@@ -88,7 +88,10 @@ VPN/прокси-серверов отделено от клиентского D
 ## Правила И Исключения
 
 - **Пресеты** добавляют обычные редактируемые правила для Telegram, YouTube,
-  Instagram, TikTok, X / Twitter, Discord, OpenAI / ChatGPT / Codex, Canva и Sony PlayStation.
+  Instagram, TikTok, X / Twitter, Discord, OpenAI / ChatGPT / Codex, Claude Code, Canva и Sony PlayStation.
+  Пресет Claude Code охватывает API Anthropic, вход и нативные обновления CLI.
+  Домены общие с веб-версией Claude: маршрут выбирается по имени, а не по приложению.
+  GitHub, npm, Google Storage и сторонние облачные провайдеры в пресет не входят.
   Пресет PlayStation охватывает домены PSN, Store и обновлений, но не сторонние
   игровые серверы и соединения напрямую по IP.
 - **Доменные группы** связывают список доменов с автоматической группой,

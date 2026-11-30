@@ -934,6 +934,9 @@ msgstr "Добавлено"
 msgid "Canva"
 msgstr "Canva"
 
+msgid "Claude Code"
+msgstr "Claude Code"
+
 msgid "Sony PlayStation"
 msgstr "Sony PlayStation"
 

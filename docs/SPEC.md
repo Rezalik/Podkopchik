@@ -291,6 +291,14 @@ Required presets:
 * X / Twitter: 19 domain entries, no IP entries in this beta step.
 * Discord: 11 domain entries, no IP entries in this beta step.
 * OpenAI / ChatGPT / Codex: 14 domain entries, no IP entries in this beta step.
+* Claude Code: 7 domain suffixes, no IP entries. Following the
+  [Anthropic network requirements](https://code.claude.com/docs/en/network-config#network-access-requirements),
+  `api.anthropic.com` covers the API; `claude.ai` and `claude.com` include
+  sign-in, token refresh, SSO, docs and native downloads. The other suffixes
+  are `assets-proxy.anthropic.com`, `mcp-proxy.anthropic.com`,
+  `bridge.claudeusercontent.com` and `frame.claudeusercontent.com`.
+  Matching is by domain, not by CLI process. Shared registries, third-party
+  telemetry, external MCP servers and cloud provider APIs are not included.
 * Canva: 10 domain entries, no IP entries in this beta step.
 * Sony PlayStation: 3 domain suffixes, no IP entries. The
   [PlayStation account and Store page](https://www.playstation.com/en-us/your-account-for-playstation/)

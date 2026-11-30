@@ -73,7 +73,7 @@ emergency mechanism or wider device admission is part of stage 1.
 - Support manual override.
 - Route domain groups to the automatic proxy group, a specific proxy, or direct.
 - Route destination IP/CIDR to proxy groups.
-- Add presets for Telegram, YouTube, Instagram, TikTok, X / Twitter, Discord, OpenAI / ChatGPT / Codex, Canva, and Sony PlayStation.
+- Add presets for Telegram, YouTube, Instagram, TikTok, X / Twitter, Discord, OpenAI / ChatGPT / Codex, Claude Code, Canva, and Sony PlayStation.
 - Presets create ordinary editable `domain_rule` and `ip_rule` sections; they must not introduce a separate routing system.
 - Presets must skip duplicates by rule type, value, and target, and report added and skipped counts.
 - LuCI Save & Apply on routing-affecting pages, including Proxy Links, Domain Groups, IP Rules, Exclusions, LAN Devices, DNS, and Advanced settings, and Add preset on Presets, updates the active runtime state through the Podkopchik apply/cleanup path when routing is active; manual SSH apply is not required.
@@ -115,6 +115,9 @@ emergency mechanism or wider device admission is part of stage 1.
 - X / Twitter preset creates 19 domain entries and no IP entries.
 - Discord preset creates 11 domain entries and no IP entries.
 - OpenAI / ChatGPT / Codex preset creates 14 domain entries and no IP entries.
+- Claude Code creates one editable `claude_code` group with seven domain suffixes
+  at the selected target. It covers the Anthropic API, browser sign-in and
+  native downloads without adding IP rules or shared GitHub, npm or Google hosts.
 - Canva preset creates 10 domain entries and no IP entries.
 - Sony PlayStation creates one editable domain group for `playstation.com`,
   `playstation.net`, and `sonyentertainmentnetwork.com`, respects the selected
