@@ -143,6 +143,13 @@ Reality SNI/security and stored profiles remain unchanged. Bootstrap therefore
 does not require the not-yet-started transport. Endpoint changes require a new
 admitted Apply. Local DHCP/DNS services are not replaced.
 
+Re-admission at startup, recovery or active validation uses the endpoint
+and Direct exclusion pins in the checksummed generation, not a second DNS
+answer. The reconstructed bypass list must match the admitted list. Live LAN
+addresses, routes, policy rules and pool overlap checks are still required.
+This removes a boot-time DNS dependency; it does not exit an existing
+protected recovery automatically or replay cached client DNS bindings.
+
 Provider references: [Cloudflare DoT](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-tls/)
 and [Quad9 services](https://docs.quad9.net/services/).
 

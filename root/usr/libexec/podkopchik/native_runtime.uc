@@ -155,7 +155,16 @@ function resolve(host){if(awg.ip(host))return [host];if(index(host,'/')>=0)retur
 		if(!out)continue;let value;try{value=json(out);}catch(e){continue;}
 		if(value.Status!=0)continue;for(let r in value.Answer || [])if(r.type==(kind=='A'?1:28)&&awg.ip(r.data)&&index(ips,r.data)<0)push(ips,r.data);break;
 	}return ips;}
-function inventory(g,pool,oldspec){
+function endpoint_addresses(host,frozen){
+	if(!frozen)return resolve(host);
+	// Re-admit the numeric grants actually used by this verified generation.
+	// A second DNS answer at boot cannot authorize a different destination.
+	let pins=frozen.endpoint_pins?.[host],literal=awg.ip(host)||index(host,'/')>=0;
+	if(type(pins)!='array'||!length(pins)||(!literal&&!awg.domain(host)))fail('missing frozen endpoint pins');
+	for(let ip in pins)if(type(ip)!='string'||(literal?ip!=host:!awg.ip(ip)))fail('invalid frozen endpoint pin');
+	return pins;
+}
+function inventory(g,pool,oldspec,readmission){
 	let c=ctx(g+'/uci'),s=settings(g+'/uci'),addresses=jrun(['ip','-j','addr','show']),routes=[],rules=[],bypass=[],profiles=[],pins=oldspec?.pins || {},slots=oldspec?.vless_slots || {};
 	for(let family in ['-4','-6']){routes=[...routes,...jrun(['ip',family,'-j','route','show','table','all'])];rules=[...rules,...jrun(['ip','-N',family,'-j','rule','show'])];}
 	let registered=data(getenv('PODKOPCHIK_CONFIG_DIR')?CONF+'/fakedns-guard.json':'/etc/podkopchik-fakedns-guard.json',true) || {};
@@ -163,7 +172,7 @@ function inventory(g,pool,oldspec){
 	let oldconfig=data(CONF+'/config.json',true);for(let f in (type(oldconfig?.fakedns)=='array'?oldconfig.fakedns:[oldconfig?.fakedns]))if(f?.ipPool&&index(retired,f.ipPool)<0)push(retired,f.ipPool);
 	for(let p in pool.pools)retired=filter(retired,x=>x!=p);
 	let endpoint_pins={};
-	function endpoint(host){if(!endpoint_pins[host])endpoint_pins[host]=resolve(host);
+	function endpoint(host){if(!endpoint_pins[host])endpoint_pins[host]=endpoint_addresses(host,readmission?oldspec:null);
 		if(!length(endpoint_pins[host]))fail('protected endpoint bootstrap failed: '+host);
 		for(let ip in endpoint_pins[host])if(index(bypass,ip)<0)push(bypass,ip);}
 	c.foreach('podkopchik','proxy',p=>{if(p.enabled=='0')return;
@@ -180,6 +189,7 @@ function inventory(g,pool,oldspec){
 	});
 	if(!length(keys(pins)))fail('no enabled transport');
 	c.foreach('podkopchik','bypass_rule',r=>{if(r.enabled!='0')endpoint(trim(lc(r.host || '')));});
+	if(readmission&&sprintf('%J',bypass)!=sprintf('%J',oldspec.bypass))fail('frozen bypass inventory mismatch');
 	let a4=null,a6=null;for(let l in addresses)if(l.ifname==s.lan_ifname || l.ifname=='br-lan'&&!s.lan_ifname)
 		for(let a in l.addr_info || [])if(a.scope!='link'){if(a.family=='inet'&&!a4)a4=a.local;if(a.family=='inet6'&&!a6)a6=a.local;}
 	if(!a4&&!a6)fail('LAN has no usable address');
@@ -215,7 +225,7 @@ function fw4_rules(p){let lines=[],lan='iifname "'+p.lan+'" ',terminal=null;
 }
 function readmit(g){
 	let saved=data(g+'/spec.json'),s=saved.synthetic,pool={pools:s.pools,epoch:s.epoch,private_pool:s.private_pool};
-	let live=inventory(g,pool,saved),required={};for(let p in s.pools)required[index(p,':')<0?'4':'6']=1;
+	let live=inventory(g,pool,saved,true),required={};for(let p in s.pools)required[index(p,':')<0?'4':'6']=1;
 	require('native_pool').select(s.pools,live.synthetic.inventory,required,s.private_pool);
 	if(live.lan!=saved.lan||sprintf('%J',live.synthetic.dns)!=sprintf('%J',s.dns))fail('LAN addresses changed; guarded re-admission and a new Apply are required');
 }

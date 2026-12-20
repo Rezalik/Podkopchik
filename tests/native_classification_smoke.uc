@@ -16,6 +16,39 @@ function fixture(mode,migration) {
 const strict=n.compile(fixture('strict',false)), compat=n.compile(fixture('compatible',false)), migration=n.compile(fixture('compatible',true));
 ok(n.classification().mode=='strict' && n.classification().unknown=='protected','missing mode must default to protected Strict, not implicit WAN');
 const s=n.batch(strict), c=n.batch(compat), m=n.batch(migration), gate=n.dns_gate(strict);
+const scope={source:'10.19.0.2',destinations:['203.0.113.0/24'],target:a.tag};
+function scoped(r,rows) { return n.compile({...r,fallback443:rows}); }
+let scopedFixture=fixture('compatible',false), withService=scoped(scopedFixture,[scope]);
+let service=n.batch(withService), key='ip saddr 10.19.0.2/32 ip daddr @service443_0 ';
+ok(index(service,'add element inet podkopchik_native service443_0 { 203.0.113.0/24 }')>=0,'service set');
+ok(index(c,'service443_')<0 && index(n.batch(scoped(fixture('strict',false),[scope])),'service443_')<0 &&
+	index(n.batch(scoped(fixture('compatible',true),[scope])),'service443_')<0,'scoped fallback is opt-in and compatible only');
+for(let proto in ['tcp','udp']) {
+	let rule=key+proto+' dport 443 meta mark set '+a.mark+' counter accept';
+	ok(index(service,rule)>=0,'both transports must be protected on port 443');
+	ok(index(service,rule)>index(service,'ip daddr 203.0.113.82/32 return'),'explicit IP rules precede 443 fallback');
+	ok(index(service,rule)>index(service,'ip saddr 10.19.0.3/32 return'),'explicit clients precede 443 fallback');
+}
+let ipv6=n.batch(scoped(scopedFixture,[{...scope,source:'2001:db8::4',destinations:['2001:db8:2::/64']}]));
+ok(index(ipv6,'ip6 daddr @service443_0 udp dport 443 meta mark set '+a.mark)>=0,'IPv6 service network');
+let vless={type:'vless',port:23001,tag:'tcp_only',usable:true,ipv4:true};
+let tcpOnly=n.batch(scoped({...scopedFixture,adapters:[...scopedFixture.adapters,vless]},[{...scope,target:vless.tag}]));
+ok(index(tcpOnly,key+'tcp dport 443 meta mark set 67108865')>=0 &&
+	index(tcpOnly,key+'udp dport 443 counter drop')>=0,'VLESS 443 must deny UDP');
+let down=scoped({...scopedFixture,adapters:[{...scopedFixture.adapters[0],usable:false}]},[scope]);
+let switchDown=n.switch_batch(withService,down);
+ok(index(switchDown,key+'udp dport 443 counter drop')>=0&&index(switchDown,'add set')<0,'health loss denies rather than bypasses and keeps sets');
+let different=false;try{n.switch_batch(compat,withService);}catch(e){different=true;}
+ok(different,'scope edits require Apply');
+for(let bad in [[{...scope,target:'direct'}],[{...scope,source:null}],[{...scope,destinations:[]}],
+	[{...scope,source:'10.19.0.2; return'}],[{...scope,destinations:['::1']}],[{...scope,destinations:['0.0.0.0/0']}],
+	[scope,{...scope,target:'auto_proxy_group',source:'10.19.0.0/24'}]]) {
+	let refused=false;try{scoped(scopedFixture,bad);}catch(e){refused=true;}
+	ok(refused,'invalid or conflicting scoped fallback must fail');
+}
+if(ARGV[0]=='service-test') { print(service,n.dns_gate(withService)); return; }
+if(ARGV[0]=='service-down') { print(switchDown); return; }
+if(ARGV[0]=='service-up') { print(n.switch_batch(down,withService)); return; }
 ok(strict.classification.unknown=='protected' && compat.classification.unknown=='direct' && migration.classification.unknown=='protected','mode semantics');
 ok(index(s,'meta mark set 67109377 return')>=0 && index(s,'meta mark 67109377 counter drop')>=0,'strict unknown must not forward');
 ok(index(c,'67109377')<0 && index(m,'meta mark 67109377 counter drop')>=0,'migration restricts compatible without falsely changing mode');

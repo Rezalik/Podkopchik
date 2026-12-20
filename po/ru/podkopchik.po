@@ -712,6 +712,24 @@ msgstr "Укажите имя группы доменов."
 msgid "Domain group tag is required."
 msgstr "Укажите тег группы доменов."
 
+msgid "Native Compatible: real IPs on TCP/UDP 443"
+msgstr "Native Compatible: реальные IP на порту 443 (TCP и UDP)"
+
+msgid "For the selected source, all services sharing these addresses use the group target on port 443, even without a domain match."
+msgstr "Для выбранного источника все сервисы на указанных IP и порту 443 пойдут через выход группы, даже без совпадения домена."
+
+msgid "Source IP or CIDR"
+msgstr "IP или подсеть источника (CIDR)"
+
+msgid "Destination networks (CIDR)"
+msgstr "Сети назначения (CIDR)"
+
+msgid "Conflicting legacy port 443 rules in %s."
+msgstr "В группе «%s» есть несовместимые старые правила для порта 443."
+
+msgid "For port 443 in %s, select a proxy, a source and 1 to 64 destinations of the same IP family, or clear both fields."
+msgstr "Для порта 443 в группе «%s» выберите прокси, укажите источник и от 1 до 64 сетей одного семейства IP или очистите оба поля."
+
 msgid "Domain groups"
 msgstr "Группы доменов"
 

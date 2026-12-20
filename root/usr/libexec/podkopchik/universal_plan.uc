@@ -160,9 +160,26 @@ function compile(input) {
 	let groups=input.groups || {};
 	for(let tag in keys(groups))if(!match(tag,/^[a-z][a-z0-9_]{0,63}$/)||adapters[tag]||index(['direct','blocked','auto_proxy_group'],tag)>=0||
 		(groups[tag]!='blocked' && !adapters[groups[tag]]))die('invalid native group');
+	// Explicit service networks are a last resort for real-IP 443, never DNS-derived Direct grants.
+	let fallback443 = [], total = 0;
+	for (let row in list(input.fallback443 ?? [], '443 rules', 32)) {
+		let source = network_value(row.source), destinations = map(list(row.destinations, '443 destinations', 64), network_value);
+		let tag = target(row.target);
+		total += length(destinations);
+		if (!synthetic || tag == 'direct' || !length(destinations) || total > 256)
+			die('native 443 rules require a protected target and bounded destination networks');
+		for (let dst in destinations) {
+			if (pool_admission.family(source) != pool_admission.family(dst))
+				die('native 443 source and destinations must use the same address family');
+			for (let old in fallback443)
+				if (old.target != tag && awg.overlap(old.source, source) && pool_admission.overlaps(dst, old.destinations))
+					die('conflicting native 443 rules');
+		}
+		push(fallback443, { source, destinations, target: tag });
+	}
 	return { schema: 1, lan, legacy_lans, automatic: input.automatic, adapters, fake, bypass, domains, synthetic, unknown_candidates,groups,
 		classification: classified,
-		clients, ips };
+		clients, ips, fallback443 };
 }
 
 function render(plan, switching) {
@@ -208,14 +225,14 @@ function render(plan, switching) {
 	for (let family in ['4', '6']) {
 		let v6 = family == '6', proto = v6 ? 'ip6' : 'ip';
 		function of_family(x) { return (index(x, ':') >= 0) == v6; }
-		function verdict(tag) {
+		function verdict(tag, transport) {
 			// An explicit address/client exception grants the whole destination
 			// or client, not a domain inferred from a shared DNS answer.
 			if (tag == 'direct') return restricted ? 'meta mark set ' + DIRECT + ' counter accept' : 'return';
 			if (tag == 'auto_proxy_group') tag = plan.automatic;
 			else if(plan.groups?.[tag])tag=plan.groups[tag];
 			let a = plan.adapters[tag];
-			if (!a?.usable || !(v6 ? a.ipv6 : a.ipv4)) return 'counter drop';
+			if (!a?.usable || !(v6 ? a.ipv6 : a.ipv4) || (transport == 'udp' && a.type == 'vless')) return 'counter drop';
 			return 'meta mark set ' + a.mark + ' counter accept';
 		}
 		function classify(match, tag) { rule('classify', lan + match + ' ' + verdict(tag)); }
@@ -272,6 +289,15 @@ function render(plan, switching) {
 			classify(proto + ' daddr @quarantine' + family, 'blocked');
 		}
 		for (let r in plan.ips) if (of_family(r.cidr)) classify(proto + ' daddr ' + r.cidr, r.target);
+		if (!restricted) for (let i = 0; i < length(plan.fallback443 || []); i++) {
+			let row = plan.fallback443[i];
+			if (!of_family(row.source)) continue;
+			let name = 'service443_' + i;
+			set(name, family, row.destinations, false);
+			for (let transport in ['tcp', 'udp'])
+				rule('classify', lan + 'ct direction original ' + proto + ' saddr ' + row.source +
+					' ' + proto + ' daddr @' + name + ' ' + transport + ' dport 443 ' + verdict(row.target, transport));
+		}
 		if(plan.classification.unknown=='protected') {
 			for(let protocol in ['tcp','udp'])
 				classify('meta nfproto ipv'+family+' meta l4proto '+protocol,unknown_target(plan,family,protocol));
@@ -506,7 +532,7 @@ function legacy_restore(plan) {
 function switch_batch(previous, next) {
 	function layout(p) {
 		return { lan: p.lan, legacy_lans: p.legacy_lans, classification: p.classification, unknown_candidates:p.unknown_candidates,
-			groups:keys(p.groups || {}),
+			groups:keys(p.groups || {}),fallback443:p.fallback443 || [],
 			fake: p.fake, bypass: p.bypass, domains: p.domains, clients: p.clients, ips: p.ips, synthetic: p.synthetic,
 			adapters: map(keys(p.adapters), tag => [tag, p.adapters[tag].type, p.adapters[tag].interface, p.adapters[tag].mark, p.adapters[tag].port, p.adapters[tag].sources, p.adapters[tag].pin]) };
 	}

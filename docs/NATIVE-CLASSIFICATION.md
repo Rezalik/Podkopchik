@@ -33,6 +33,36 @@ old real-address DNS caches, third-party DoH or literal IPs. Registered live
 synthetic mappings and explicit protected IP rules retain their fail-closed
 handling; changing the unmatched default never authorizes synthetic WAN egress.
 
+### Real IP 443
+
+Optional on an enabled, protected domain group in Native Compatible with
+migration restriction off. For example, alongside the group's existing
+`domain` and `target` options:
+
+```uci
+option native_443_source '10.19.0.2'
+list native_443_cidr '203.0.113.0/24'
+```
+
+The source is one IP or subnet. Use a stable LAN address for device-specific
+rules. Destinations are explicit addresses or subnets of the same family.
+A prefix matches the entire network, not just the host in the input. No /0,
+no more than 32 scopes, 64 destinations per scope and 256 total. Overlapping
+source and destination pairs with different targets are rejected.
+
+The rule matches original-direction TCP/UDP destination port 443 on the
+configured LAN after synthetic and retired pools, local traffic, bypass,
+client and IP rules. A real shared IP does not identify a domain: even a
+domain-only Direct name on that address can match. Use an explicit IP or
+client exception when Direct must win. No DNS answer populates these sets.
+Unavailable transports, unsupported families and VLESS UDP are denied
+for matched flows. This does not enable QUIC or guarantee CDN coverage.
+Targets follow normal health selection and conntrack pinning. Edit both
+fields together, use ordinary Apply and test fresh connections. Clear both
+fields to remove the scope without changing the domain policy.
+
+### Direct exceptions
+
 Direct exceptions are privileged administrator policy, not proof of a domain.
 An approved address grants that address for all names and protocols; an approved
 client grants that source. Therefore a protected name sharing a directly approved

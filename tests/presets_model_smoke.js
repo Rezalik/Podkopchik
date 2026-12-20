@@ -72,7 +72,7 @@ const expected = {
 	tiktok: { domains: 14, ips: 0 },
 	twitter: { domains: 19, ips: 0 },
 	discord: { domains: 11, ips: 0 },
-	openai: { domains: 14, ips: 0 },
+	openai: { domains: 16, ips: 0 },
 	claude_code: { domains: 7, ips: 0 },
 	canva: { domains: 10, ips: 0 },
 	playstation: { domains: 3, ips: 0 }
@@ -131,6 +131,29 @@ reset([
 ]);
 api.addPresetToUci('youtube', 'auto_proxy_group');
 assert(domainRules().some(rule => rule.group_tag === 'youtube_2'), 'Preset should avoid duplicate domain group tags');
+
+const previousOpenAI = [
+	'openai.com', 'www.openai.com', 'chatgpt.com', 'chat.openai.com', 'auth.openai.com',
+	'api.openai.com', 'platform.openai.com', 'cdn.openai.com', 'oaistatic.com', 'oaiusercontent.com',
+	'chatgpt.livekit.cloud', 'intercom.io', 'intercomcdn.com', 'sentry.io'
+];
+reset([{
+	'.type': 'domain_rule', '.name': 'existing', enabled: '1', group_tag: 'openai_chatgpt_codex',
+	target: 'gerwarp', domain: previousOpenAI.concat('custom.example')
+}]);
+const upgrade = api.addPresetToUci('openai', 'gerwarp');
+assert(upgrade.addedDomains === 2 && upgrade.skipped === 14 && upgrade.addedIps === 0,
+	'OpenAI upgrade should only append the two missing suffixes');
+assert(domainRules().length === 1 && domainRules()[0].target === 'gerwarp' && domainsInRules().includes('custom.example'),
+	'OpenAI upgrade should retain the existing target and custom domains');
+const matchesOpenAI = host => domainsInRules().some(d => host === d || host.endsWith('.' + d));
+for (const host of ['api.oaistatsig.com', 'oaistatsig.com', 'cdn.openaimerge.com', 'ws.chatgpt.com', 'files.oaiusercontent.com'])
+	assert(matchesOpenAI(host), 'OpenAI missing host: ' + host);
+for (const host of ['other.openaimerge.com', 'challenges.cloudflare.com', 'js.stripe.com', 'humb.apple.com', 'cdn.workos.com'])
+	assert(!matchesOpenAI(host), 'OpenAI should not capture unrelated or shared hosts: ' + host);
+before = sectionSignature();
+second = api.addPresetToUci('openai', 'gerwarp');
+assert(second.added === 0 && second.skipped === 16 && sectionSignature() === before, 'OpenAI upgrade must be idempotent');
 
 reset();
 assert(api.PRESET_ORDER.includes('playstation'), 'Sony PlayStation should appear in the preset selector');

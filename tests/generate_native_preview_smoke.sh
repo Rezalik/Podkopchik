@@ -86,6 +86,20 @@ if command -v uci >/dev/null 2>&1; then
 			if(p.unknown_fallback[family][protocol]!="direct")die("unselected traffic is not direct");
 		if(index(p.warnings,"compatible_mode_has_no_strict_domain_fail_closed")<0)
 			die("selective mode concealed its DNS classification limits");' "$tmp/selective-defaults"
+	uci -c "$tmp" set 'podkopchik.@domain_rule[0].native_443_source=172.31.252.3'
+	uci -c "$tmp" add_list 'podkopchik.@domain_rule[0].native_443_cidr=192.0.2.0/24'
+	uci -c "$tmp" commit podkopchik
+	preview "$tmp/spec.json" "$tmp/state.json" > "$tmp/scoped"
+	ucode -e 'import {readfile} from "fs"; let p=json(readfile(ARGV[0]));
+		let k="ip saddr 172.31.252.3/32 ip daddr @service443_0 ";
+		if(index(p.nft.routing,k+"tcp dport 443 meta mark set ")<0 ||
+		   index(p.nft.routing,k+"udp dport 443 counter drop")<0 ||
+		   index(p.nft.routing,"service443_0 { 192.0.2.0/24 }")<0 ||
+		   p.unknown_fallback["4"].tcp!="direct")die("UCI service scope not preserved");' "$tmp/scoped"
+	uci -c "$tmp" set 'podkopchik.@domain_rule[0].enabled=0'
+	uci -c "$tmp" commit podkopchik
+	preview "$tmp/spec.json" "$tmp/state.json" > "$tmp/disabled"
+	if grep -q 'service443_' "$tmp/disabled"; then exit 1; fi
 	cp "$tmp/strict-options" "$tmp/podkopchik"
 fi
 sed "s/native_direct_grants_confirmed '1'/native_direct_grants_confirmed '0'/" "$tmp/podkopchik" > "$tmp/pending"

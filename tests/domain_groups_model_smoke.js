@@ -57,9 +57,9 @@ const document = {
 
 function E() {}
 
-const api = new Function('uci', 'document', 'E', '_',
-	prefix + '\nreturn { normalizeDomains, collectDomainGroups, writeGroupsToUci };'
-)(uci, document, E, s => s);
+const api = new Function('uci', 'document', 'E', '_', 'validation',
+	prefix + '\nreturn { normalizeDomains, collectDomainGroups, readGroupsFromPage, writeGroupsToUci };'
+)(uci, document, E, s => s, { parseIPv4: require('net').isIPv4, parseIPv6: require('net').isIPv6 });
 
 function domains(count) {
 	const out = [];
@@ -185,4 +185,28 @@ api.writeGroupsToUci(byName);
 assert(sections.filter(s => s['.type'] === 'domain_rule').length === 1, 'same group_name legacy group should migrate to one section');
 assert(sections[0].domain.length === 3, 'same group_name migration lost domains');
 
+reset([]);
+const form = { name: 'Video', tag: 'video', domains: 'video.example', 'target-mode': 'auto',
+	'target-proxy': '', source443: '10.19.0.2', networks443: '203.0.113.0/24, 192.0.2.1' };
+document.querySelectorAll = () => [{
+	querySelector: selector => ({ value: form[selector.split('"')[1]], checked: true }),
+	getAttribute: name => name === 'data-sids' ? originalSids : ''
+}];
+api.writeGroupsToUci(api.readGroupsFromPage());
+reset(sections);
+const [scoped] = api.collectDomainGroups();
+assert(scoped.source443 === '10.19.0.2' && scoped.networks443.join(',') === '203.0.113.0/24,192.0.2.1', 'scope lost');
+api.writeGroupsToUci([scoped]);
+assert(sections[0].native_443_cidr.length === 2, 'round trip must preserve network list');
+const valid = { ...form };
+for (const bad of [{source443: ''}, {networks443: ''}, {networks443: '::1'}, {source443: '10.0.0.0/0'},
+	{networks443: 'bogus'}, {networks443: '192.0.2.1/33'}, {'target-mode': 'direct'}]) {
+	Object.assign(form, valid, bad);
+	require('assert').throws(() => api.readGroupsFromPage(), /port 443/);
+}
+Object.assign(form, valid, {source443: '2001:db8::1', networks443: '2001:db8:1::/64'});
+assert(api.readGroupsFromPage()[0].networks443.length === 1, 'valid IPv6 rule');
+Object.assign(form, {source443: '', networks443: ''});
+api.writeGroupsToUci(api.readGroupsFromPage());
+assert(!('native_443_source' in sections[0]) && !('native_443_cidr' in sections[0]), 'clear must remove both fields');
 console.log('Domain groups model smoke OK');

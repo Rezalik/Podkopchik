@@ -114,7 +114,9 @@ emergency mechanism or wider device admission is part of stage 1.
 - TikTok preset creates 14 domain entries and no IP entries.
 - X / Twitter preset creates 19 domain entries and no IP entries.
 - Discord preset creates 11 domain entries and no IP entries.
-- OpenAI / ChatGPT / Codex preset creates 14 domain entries and no IP entries.
+- OpenAI / ChatGPT / Codex preset creates 16 domain entries and no IP entries.
+  Upgrading the 14-entry group on the same target adds only `oaistatsig.com`
+  and `cdn.openaimerge.com`, preserving custom domains without duplicates.
 - Claude Code creates one editable `claude_code` group with seven domain suffixes
   at the selected target. It covers the Anthropic API, browser sign-in and
   native downloads without adding IP rules or shared GitHub, npm or Google hosts.
@@ -601,6 +603,12 @@ and Backup roles alone must not turn unrelated traffic into protected fallback.
 Tests retain explicit Strict/migration fixtures and check that omitted user
 options select Direct without losing configured rules or hiding DNS-cache/DoH
 limitations. Explicit Strict settings must not be migrated silently.
+For optional real-IP 443 rules check LuCI round-trip and clearing, disabled
+groups, same-family constraints, conflicting scopes, and TCP/UDP matches only
+for the chosen source and destinations. Check explicit IP/client precedence,
+unchanged Strict/migration, denial on health loss and VLESS UDP, and recovery
+without rebuilding sets. Packet matches alone do not prove video playback.
+
 The 2026-11-08 Xiaomi correction passed ordinary confirmed Apply with all 81
 domain names, seven IP rules and AWG roles preserved: protected HTTPS remained
 on synthetic routes, both Roblox UDP controls passed directly on physical WAN
@@ -760,6 +768,15 @@ Protected DNS outage repair, 2026-11-19:
 - [ ] Full physical reboot and many-hour stability after this correction.
 
 See [incident evidence and scope](NATIVE-DNS-HTTPS-20261119.md).
+
+Native endpoint re-admission (`tests/native_readmission_smoke.uc`):
+
+- [x] In an isolated OpenWrt VM, simulate unavailable bootstrap DNS after
+  admitting a Direct hostname. Re-admission performs no DNS lookup; a fresh
+  candidate still fails without an answer.
+- [x] Reject missing, malformed or changed pins, a live route overlapping the
+  synthetic pool and a changed LAN address.
+- [ ] Physical cold boot with delayed WAN after this change.
 
 Operational observation, 2026-11-07:
 

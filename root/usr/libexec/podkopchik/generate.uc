@@ -682,7 +682,16 @@ function native_preview(path, review_grants, permanent) {
 	}
 	let bypass_names = bypass_domain_values();
 	if (length(bypass_names)) append_domains(bypass_names, 'direct');
-	for (let rule in sections('domain_rule', true)) append_domains(domain_values(rule), target(rule.target));
+	let fallback443 = [];
+	for (let rule in sections('domain_rule', true)) {
+		let tag = target(rule.target);
+		append_domains(domain_values(rule), tag);
+		if (rule.native_443_source != null || rule.native_443_cidr != null) {
+			let cidrs = rule.native_443_cidr;
+			push(fallback443, { source: rule.native_443_source,
+				destinations: type(cidrs) == 'string' ? [cidrs] : cidrs, target: tag });
+		}
+	}
 	for (let name in keys(domain_targets)) {
 		let labels = split(name, '.');
 		for (let i = 1; i < length(labels) - 1; i++) {
@@ -734,7 +743,7 @@ function native_preview(path, review_grants, permanent) {
 		unknown_candidates:auto ? filter(
 			[auto.mode=='fixed_proxy'?auto.fixed_proxy:auto.primary,
 				...(auto.mode=='fixed_proxy' && auto.failure_action!='switch_to_backup'?[]:auto.backups)],tag=>proxies.by_tag[tag]!=null) : [],
-		automatic: choice.active, fake_pools, bypass, domains, ips, clients, synthetic: spec.synthetic });
+		automatic: choice.active, fake_pools, bypass, domains, ips, clients, fallback443, synthetic: spec.synthetic });
 	let grants = [...map(plan.bypass,cidr=>({kind:'endpoint_or_bypass',cidr,scope:'entire_destination'})),
 		...map(filter(plan.clients,c=>c.target=='direct'),c=>({kind:'client',cidr:c.cidr,scope:'entire_client'})),
 		...map(filter(plan.ips,c=>c.target=='direct'),c=>({kind:'ip_rule',cidr:c.cidr,scope:'entire_destination'}))];

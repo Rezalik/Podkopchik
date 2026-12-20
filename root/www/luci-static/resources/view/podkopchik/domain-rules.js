@@ -4,6 +4,7 @@
 'require ui';
 'require podkopchik.routing as routing';
 'require uci';
+'require validation';
 
 var AUTO_GROUP_TAG = 'auto_proxy_group';
 
@@ -153,6 +154,8 @@ function collectDomainGroups() {
 				tag: tag || cleanTag(rule.tag || rule.group_name || rule.name || firstDomain || sid),
 				domains: [],
 				domainSeen: {},
+				source443: '',
+				networks443: [],
 				targetMode: info.mode,
 				targetProxy: info.proxy,
 				order: parseInt(rule.group_order || rule['.index'] || index, 10) || index
@@ -160,6 +163,14 @@ function collectDomainGroups() {
 			list.push(groups[key]);
 		}
 
+		var group = groups[key];
+		if (rule.native_443_source || rule.native_443_cidr) {
+			if ((group.source443 && group.source443 !== rule.native_443_source) ||
+			    group.targetMode !== info.mode || group.targetProxy !== info.proxy || group.enabled !== (rule.enabled != '0'))
+				group.conflict443 = true;
+			group.source443 = rule.native_443_source || '';
+			group.networks443 = group.networks443.concat(rule.native_443_cidr || []);
+		}
 		groups[key].sids.push(sid);
 		addUniqueDomains(groups[key], domains);
 
@@ -224,6 +235,7 @@ function renderDomainGroup(group) {
 	var card = E('div', {
 		'class': 'cbi-section podkopchik-domain-group',
 		'data-sids': group.sids.join(','),
+		'data-conflict-443': group.conflict443 ? '1' : null,
 		'style': 'border-left:4px solid #9ca3af; border-radius:8px; padding:14px; margin-bottom:12px'
 	}, [
 		E('div', { 'style': 'display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:10px' }, [
@@ -266,8 +278,30 @@ function renderDomainGroup(group) {
 		])
 	]);
 
+	var configured = group.source443 || (group.networks443 || []).length;
+	if (configured || uci.get('podkopchik', 'main', 'routing_engine') === 'native') {
+		card.appendChild(E('details', { 'open': configured ? 'open' : null }, [
+			E('summary', {}, _('Native Compatible: real IPs on TCP/UDP 443')),
+			E('p', { 'class': 'cbi-value-description' }, _('For the selected source, all services sharing these addresses use the group target on port 443, even without a domain match.')),
+			field(_('Source IP or CIDR'), E('input', {
+				'class': 'cbi-input-text', 'data-field': 'source443', 'value': group.source443 || ''
+			})),
+			field(_('Destination networks (CIDR)'), E('textarea', {
+				'class': 'cbi-input-textarea', 'data-field': 'networks443', 'rows': 4
+			}, (group.networks443 || []).join('\n')))
+		]));
+	}
 	updateProxySelectVisibility(card);
 	return card;
+}
+
+function networkFamily(value) {
+	var parts = value.split('/');
+	var family = validation.parseIPv4(parts[0]) ? 4 : (validation.parseIPv6(parts[0]) ? 6 : 0);
+	if (parts.length > 2 || (parts.length === 2 &&
+	    (!/^[1-9][0-9]{0,2}$/.test(parts[1]) || +parts[1] > (family === 4 ? 32 : 128))))
+		return 0;
+	return family;
 }
 
 function readGroupsFromPage() {
@@ -282,6 +316,8 @@ function readGroupsFromPage() {
 		var domains = normalizeDomains(card.querySelector('[data-field="domains"]').value);
 		var targetMode = card.querySelector('[data-field="target-mode"]').value;
 		var proxy = card.querySelector('[data-field="target-proxy"]').value;
+		var source443 = (card.querySelector('[data-field="source443"]') || { value: '' }).value.trim();
+		var networks443 = (card.querySelector('[data-field="networks443"]') || { value: '' }).value.split(/[\s,;]+/).filter(Boolean);
 
 		if (!name)
 			throw new Error(_('Domain group name is required.'));
@@ -298,6 +334,15 @@ function readGroupsFromPage() {
 		if (targetMode == 'proxy' && !proxy)
 			throw new Error(_('Select a proxy for %s.').format(name));
 
+		if (card.getAttribute('data-conflict-443') === '1')
+			throw new Error(_('Conflicting legacy port 443 rules in %s.').format(name));
+		if (source443 || networks443.length) {
+			var family = networkFamily(source443);
+			if (!family || !networks443.length || networks443.length > 64 || targetMode === 'direct' ||
+			    networks443.some(function(cidr) { return networkFamily(cidr) !== family; }))
+				throw new Error(_('For port 443 in %s, select a proxy, a source and 1 to 64 destinations of the same IP family, or clear both fields.').format(name));
+		}
+
 		tags[tag] = true;
 
 		groups.push({
@@ -306,6 +351,8 @@ function readGroupsFromPage() {
 			name: name,
 			tag: tag,
 			domains: domains,
+			source443: source443,
+			networks443: networks443,
 			target: targetMode == 'direct' ? 'direct' : (targetMode == 'proxy' ? proxy : AUTO_GROUP_TAG),
 			order: i
 		});
@@ -334,6 +381,14 @@ function writeGroupsToUci(groups) {
 		uci.unset('podkopchik', sid, 'domain');
 		uci.set('podkopchik', sid, 'domain', group.domains);
 		uci.set('podkopchik', sid, 'target', target);
+		if (group.source443) {
+			uci.set('podkopchik', sid, 'native_443_source', group.source443);
+			uci.set('podkopchik', sid, 'native_443_cidr', group.networks443);
+		}
+		else {
+			uci.unset('podkopchik', sid, 'native_443_source');
+			uci.unset('podkopchik', sid, 'native_443_cidr');
+		}
 		uci.set('podkopchik', sid, 'group_name', group.name);
 		uci.set('podkopchik', sid, 'group_tag', group.tag);
 		uci.set('podkopchik', sid, 'group_order', String(group.order));

@@ -153,6 +153,8 @@ var PRESETS = {
 			'cdn.openai.com',
 			'oaistatic.com',
 			'oaiusercontent.com',
+			'oaistatsig.com',
+			'cdn.openaimerge.com',
 			'chatgpt.livekit.cloud',
 			'intercom.io',
 			'intercomcdn.com',

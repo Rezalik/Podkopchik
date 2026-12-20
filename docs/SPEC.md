@@ -290,7 +290,11 @@ Required presets:
 * TikTok: 14 domain entries, no IP entries in this beta step.
 * X / Twitter: 19 domain entries, no IP entries in this beta step.
 * Discord: 11 domain entries, no IP entries in this beta step.
-* OpenAI / ChatGPT / Codex: 14 domain entries, no IP entries in this beta step.
+* OpenAI / ChatGPT / Codex: 16 domain entries, no IP entries. Based on
+  [OpenAI network recommendations](https://help.openai.com/en/articles/9247338-network-recommendations-for-chatgpt-errors-on-web-and-apps),
+  add `oaistatsig.com` and `cdn.openaimerge.com`. Existing suffixes include
+  ChatGPT and Codex WebSockets, sign-in and file uploads. Do not copy the
+  entire firewall allowlist into routing rules for shared third-party hosts.
 * Claude Code: 7 domain suffixes, no IP entries. Following the
   [Anthropic network requirements](https://code.claude.com/docs/en/network-config#network-access-requirements),
   `api.anthropic.com` covers the API; `claude.ai` and `claude.com` include
@@ -1077,6 +1081,11 @@ Cloudflare/Quad9 endpoints if DoT fails. The same protected transport and
 provider IP are retained; custom DoT endpoints are not rewritten. Redirects,
 invalid TLS, mismatched DNS responses and oversized replies are rejected.
 No ISP/system resolver or proxy-environment fallback is allowed.
+Native candidate validation and Apply resolve transport hosts and explicit
+Direct exclusions afresh. Boot, recovery and active validation recheck the
+verified generation's numeric pins against its bypass list and the live LAN,
+routes, policy rules and pools without another external DNS lookup. Missing
+or inconsistent pins fail closed. New addresses require a new Apply.
 See [the incident and tests](NATIVE-DNS-HTTPS-20261119.md).
 Explicit `native_recovery_policy=repair` keeps ordinary failures on
 Native with Strict protection; it requires a separately verified immutable
@@ -1112,6 +1121,11 @@ and LuCI defaults agree, without rewriting existing explicit Strict choices.
 The defensive planner fallback remains Strict if its internal policy is absent.
 In selective mode, cached real IPs, third-party DoH and literal addresses can
 bypass domain-only classification; this is not advertised as Strict fail-closed.
+An enabled non-Direct `domain_rule` may opt into real-address TCP/UDP 443
+classification with `native_443_source` and a list of `native_443_cidr` values
+of the same family. Only selective Compatible uses this rule, after synthetic
+addresses, bypass, client and IP rules. It selects the group's target by address,
+not domain, including unrelated services on a shared IP. No ranges are built in.
 Live mapped protected destinations, protected IP rules and synthetic-pool WAN
 quarantine remain enforced independently of the unmatched Direct default.
 Strict defaults unknown connections to an available protocol/family-compatible
