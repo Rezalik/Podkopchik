@@ -103,7 +103,7 @@ async function settle() { for (let i = 0; i < 20; i++) { await new Promise(r => 
 	assert.deepStrictEqual(calls.find(x => x.method === 'assign').args, ['awg_' + item.id, 'backup', '2']);
 	pendingNative = true;
 	await page.perform(() => rpc.declare({object:'podkopchik.awg', method:'assign'})(), 'Connection role applied.');
-	assert(text(notices.at(-1)).includes('Open Status and confirm'), 'Native role change must not hide confirmation');
+	assert(text(notices.at(-1)).includes('Open Overview and confirm'), 'Native role change must not hide confirmation');
 	assert(!text(notices.at(-1)).includes('role applied'), 'pending is not a committed success');
 	pendingNative = false;
 	page.probeSettings(item);

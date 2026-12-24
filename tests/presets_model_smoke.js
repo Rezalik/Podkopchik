@@ -75,7 +75,9 @@ const expected = {
 	openai: { domains: 16, ips: 0 },
 	claude_code: { domains: 7, ips: 0 },
 	canva: { domains: 10, ips: 0 },
-	playstation: { domains: 3, ips: 0 }
+	playstation: { domains: 3, ips: 0 },
+	gorilla_tag: { domains: 2, ips: 0 },
+	roblox: { domains: 3, ips: 1 }
 };
 
 for (const key of api.PRESET_ORDER) {
@@ -168,6 +170,37 @@ before = sectionSignature();
 second = api.addPresetToUci('playstation', 'direct');
 assert(second.added === 0 && second.skipped === 3 && sectionSignature() === before,
 	'Reapplying Sony PlayStation to the same target should not alter its rules');
+
+assert(api.PRESET_ORDER.includes('roblox'), 'Roblox should appear in the preset selector');
+first = api.addPresetToUci('roblox', 'game_awg');
+const roblox = domainRules().find(rule => rule.group_tag === 'roblox');
+assert(roblox && roblox.group_name === 'Roblox' && roblox.target === 'game_awg' && roblox.enabled === '1',
+	'Roblox should create an enabled editable group on the selected target');
+assert(api.domainValues(roblox).sort().join(',') === 'rbxcdn.com,roblox-api.arkoselabs.com,roblox.com',
+	'Roblox should only route its own domains and dedicated challenge endpoint');
+assert(ipRules().length === 1 && ipRules()[0].cidr === '128.116.0.0/17' &&
+	ipRules()[0].target === roblox.target && ipRules()[0].enabled === '1',
+	'Literal Roblox game and STUN addresses should use the same target');
+assert(domainRules().length === 2 && domainRules()[0].target === 'direct' && sections.length === 3,
+	'Roblox should leave PlayStation routing alone and not add a device override');
+before = sectionSignature();
+second = api.addPresetToUci('roblox', 'game_awg');
+assert(second.added === 0 && second.skipped === 4 && sectionSignature() === before,
+	'Reapplying Roblox should not duplicate domain or network rules');
+
+assert(api.PRESET_ORDER.includes('gorilla_tag'), 'Gorilla Tag should appear in the preset selector');
+first = api.addPresetToUci('gorilla_tag', 'vr_awg');
+const gorilla = domainRules().find(rule => rule.group_tag === 'gorilla_tag');
+assert(gorilla && gorilla.group_name === 'Gorilla Tag' && gorilla.target === 'vr_awg' && gorilla.enabled === '1',
+	'Gorilla Tag should create an editable domain group on the selected target');
+assert(api.domainValues(gorilla).sort().join(',') === '63fdd.playfabapi.com,gorillatagvr.com',
+	'Gorilla Tag must not cover PSN or shared multiplayer service domains');
+assert(first.addedIps === 0 && JSON.stringify(sections.filter(s => s !== gorilla)) === before,
+	'Gorilla Tag must leave PlayStation, Roblox and device routing untouched');
+before = sectionSignature();
+second = api.addPresetToUci('gorilla_tag', 'vr_awg');
+assert(second.added === 0 && second.skipped === 2 && sectionSignature() === before,
+	'Reapplying Gorilla Tag should not duplicate or change the rules');
 
 reset();
 assert(api.PRESET_ORDER.includes('claude_code'), 'Claude Code should appear in the preset selector');

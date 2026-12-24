@@ -161,18 +161,19 @@ Required components:
 
 LuCI pages
 
-Podkopchik must provide these LuCI pages:
+Podkopchik groups its twelve LuCI views into five top-level sections:
 
-1. Status
-2. Proxy Links
-3. Presets
-4. Domain Groups
-5. IP Rules
-6. LAN Devices
-7. DNS
-8. Updates
-9. Logs
-10. Advanced
+1. Overview (status, Apply and explicit confirmation)
+2. Connections (AmneziaWG and VLESS Proxy Links)
+3. Rules (Domain Groups, Presets, IP Rules and Exclusions)
+4. Devices (LAN Devices)
+5. System (Advanced, DNS, Updates and Logs)
+
+The original flat paths remain valid under the same ACL. Native Overview
+separates active policy and connection from configured domain routes. Group
+links open the corresponding tagged editor. Search filters only visibility;
+validation and save include all groups. Expanding technical settings or
+service actions never invokes a command.
 
 Pages that change active routing inputs must not stop at a UCI save. Save & Apply on Proxy Links, Domain Groups, IP Rules, Exclusions, LAN Devices, DNS, and active Advanced settings, plus Add preset on Presets, must invoke the Podkopchik runtime apply path, or cleanup when the service is disabled, so the active Xray config and Podkopchik-owned nftables state match the saved settings.
 
@@ -310,6 +311,19 @@ Required presets:
   [Console update downloads](https://www.playstation.com/en-us/support/hardware/ps5/system-software/)
   use `playstation.net`. These suffixes do not cover third-party game
   servers, shared CDN domains or connections made to literal IP addresses.
+* Gorilla Tag: two domain suffixes and no IP entries. The
+  [game's privacy policy](https://www.gorillatagvr.com/privacy-policy)
+  identifies `gorillatagvr.com` and the PlayFab backend.
+  `63fdd.playfabapi.com` uses the [community-reported title ID](https://github.com/Jackylenn/catalogboi/blob/main/README.md)
+  and [Microsoft's PlayFab PSN endpoint format](https://learn.microsoft.com/en-us/rest/api/playfab/client/authentication/login-with-psn?view=playfab-rest).
+  This is a starting list, not a confirmed PS5 session trace. Exclude shared
+  PlayFab, Photon, publisher and PSN suffixes and literal game server IPs.
+* Roblox: three suffixes from the [Roblox network requirements](https://en.help.roblox.com/hc/en-us/articles/115005744663-Troubleshooting-Education-Networks):
+  `roblox.com`, `rbxcdn.com`, and `roblox-api.arkoselabs.com`. Exclude the shared
+  Arkose CDN. Route the [Roblox AS22697 prefix](https://bgp.he.net/AS22697)
+  `128.116.0.0/17` to the same target for literal IP connections, including UDP.
+  This is a destination rule for all ports, not a port forward or a complete
+  list of game servers. The preset does not override LAN device policies.
 
 The OpenAI / ChatGPT / Codex, Canva, Discord, and CDN-related domain lists can change over time. Presets are a user-editable starting point and are not a permanent guarantee that every future service hostname is covered.
 
@@ -587,6 +601,11 @@ whole-LAN lifecycle is specified in [Permanent Native Apply](UNIVERSAL-PERMANENT
 ordinary Apply, guarded DNS/nft/RPDB cutover, explicit nonce confirmation,
 frozen recovery generations, durable synthetic bindings, Native health-driven
 failover, procd restart/boot and protected recovery. Legacy remains the default.
+
+When the next protected DNS answer would exceed 8192 retained identities or
+2 MiB of binding history, Native may compact expired records from the journal.
+Current leases and the identities being renewed survive. Compaction never
+reuses an issued address, resets a pool, or grants Direct access on failure.
 
 The preview is not a selectable runtime mode. A pure planner renders LAN
 source, DNS-set and CIDR classification before transport. Native AWG uses
@@ -869,7 +888,7 @@ Static installation validates all destination paths and backs up prior code in
 tmpfs before writing; write failure compensates static files. UCI, AWG profiles,
 DNS ledger and immutable generations are not replaced. Native runtime locking
 excludes a concurrent Apply. No routing/service/package change occurs at staging.
-LuCI polls a detached job; ordinary Apply and explicit confirmation on Status
+LuCI polls a detached job; ordinary Apply and explicit confirmation on Overview
 activate the new code with existing Native transactional rollback. Legacy code
 rollback is refused on Native. Updater bootstrap is one explicit full-package
 installation, not an automatic upgrade of an old button by pushing sources.
@@ -1141,7 +1160,7 @@ retained when hidden and can be staged in Advanced before switching from
 Legacy when the Native helper is available. The Native DNS page edits `native_dns_port`
 and `native_pool_v4/v6`, never the ignored Legacy FakeDNS switches.
 All LuCI rule/preset Apply paths retain the existing backend Apply call, explain
-pending Native confirmation, and link to Status without automatic confirmation.
+pending Native confirmation, and link to Overview without automatic confirmation.
 Repair policy does not display a transactional timeout or a routine rollback
 button: its existing abort action is labelled emergency recovery and requires
 an explicit confirmation dialog. These are display/read-only status changes,

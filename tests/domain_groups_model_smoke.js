@@ -209,4 +209,18 @@ assert(api.readGroupsFromPage()[0].networks443.length === 1, 'valid IPv6 rule');
 Object.assign(form, {source443: '', networks443: ''});
 api.writeGroupsToUci(api.readGroupsFromPage());
 assert(!('native_443_source' in sections[0]) && !('native_443_cidr' in sections[0]), 'clear must remove both fields');
+const [visible] = document.querySelectorAll();
+const hiddenForm = { ...form, name: 'Games', tag: 'games', domains: 'games.example', 'target-mode': 'direct' };
+const hidden = {
+	hidden: true, open: false,
+	querySelector: selector => ({ value: hiddenForm[selector.split('"')[1]], checked: true }),
+	getAttribute: name => name === 'data-sids' ? 'games' : ''
+};
+document.querySelectorAll = selector => selector === '.podkopchik-domain-group' ? [visible, hidden] : [];
+const all = api.readGroupsFromPage();
+assert(all.length === 2 && all[1].target === 'direct' && all[1].sids[0] === 'games', 'search must preserve hidden groups');
+hiddenForm.domains = 'invalid!';
+let revealed;
+require('assert').throws(() => api.readGroupsFromPage(card => { revealed = card; }), /Invalid domain/);
+assert(revealed === hidden, 'validation must reveal the hidden group with the error');
 console.log('Domain groups model smoke OK');

@@ -205,8 +205,15 @@ expiry, not transparent session migration. Late replies and unknown/retired
 addresses remain blocked. Live TCP across a repeated Apply is preserved while
 its binding and transport pin are still valid.
 
-The WAL is capped at 4 MiB, compacted from 3 MiB to at most 2 MiB live history;
-history also has an 8192-identity bound. There are at most eight nonoverlapping
+The WAL is capped at 4 MiB, compacted from 3 MiB to at most 2 MiB of retained
+history, with an additional 8192-identity bound. Before admitting an answer
+that would exceed either history limit, the publisher atomically compacts
+the journal, aiming for 75% of both limits. Prior boots go first, then the
+oldest expired leases. Live entries and identities renewed by this answer
+are kept. A forgotten identity needs a fresh allocation on its next lookup;
+the watermark never moves backwards. If the answer still cannot fit, DNS
+fails closed before allocating addresses or changing nftables.
+There are at most eight nonoverlapping
 pool namespaces. A /24 has 254 allocation positions and is for limited tests,
 not an unlimited home workload. Explicit admitted RFC1918 /16..24 pools are
 supported. Exhaustion returns SERVFAIL; it does not recycle an address into

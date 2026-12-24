@@ -202,10 +202,31 @@ var PRESETS = {
 			'sonyentertainmentnetwork.com'
 		],
 		ips: []
+	},
+	gorilla_tag: {
+		name: 'Gorilla Tag',
+		tag: 'gorilla_tag',
+		domains: [
+			'gorillatagvr.com',
+			'63fdd.playfabapi.com'
+		],
+		ips: []
+	},
+	roblox: {
+		name: 'Roblox',
+		tag: 'roblox',
+		domains: [
+			'roblox.com',
+			'rbxcdn.com',
+			'roblox-api.arkoselabs.com'
+		],
+		ips: [
+			'128.116.0.0/17'
+		]
 	}
 };
 
-var PRESET_ORDER = [ 'telegram', 'youtube', 'instagram', 'tiktok', 'twitter', 'discord', 'openai', 'claude_code', 'canva', 'playstation' ];
+var PRESET_ORDER = [ 'telegram', 'youtube', 'instagram', 'tiktok', 'twitter', 'discord', 'openai', 'claude_code', 'canva', 'playstation', 'gorilla_tag', 'roblox' ];
 
 function runApply() {
 	return fs.exec_direct('/usr/bin/podkopchikctl', [ 'apply' ]);
@@ -232,6 +253,10 @@ function presetLabel(key) {
 		return _('Canva');
 	if (key == 'playstation')
 		return _('Sony PlayStation');
+	if (key == 'gorilla_tag')
+		return _('Gorilla Tag');
+	if (key == 'roblox')
+		return _('Roblox');
 
 	return key;
 }

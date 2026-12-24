@@ -61,6 +61,10 @@ function differs(active, configured) {
 			active.direct_grants_confirmed !== configured.direct_grants_confirmed);
 }
 
+function pageUrl(page) {
+	return L.url.apply(L, ['admin', 'services', 'podkopchik'].concat(page.split('/')));
+}
+
 function notifyApply(result) {
 	var parsed = result;
 	if (typeof result === 'string') {
@@ -70,9 +74,9 @@ function notifyApply(result) {
 		/^[a-f0-9]{32}$/.test(parsed.pending || '')) {
 		ui.addNotification(_('Apply'), E('div', {}, [
 			E('p', {}, parsed.recovery_policy === 'repair'
-				? _('Native Apply is pending. Open Status, verify connectivity and confirm. Emergency recovery remains active.')
-				: _('Native Apply is pending. Open Status and confirm the configuration before the rollback deadline.')),
-			E('a', { href: L.url('admin', 'services', 'podkopchik', 'status') }, _('Open Status'))
+				? _('Native Apply is pending. Open Overview, verify connectivity and confirm. Emergency recovery remains active.')
+				: _('Native Apply is pending. Open Overview and confirm the configuration before the rollback deadline.')),
+			E('a', { href: pageUrl('status') }, _('Open Overview'))
 		]), 'warning');
 	}
 	else if (result) {
@@ -83,6 +87,7 @@ function notifyApply(result) {
 }
 
 return baseclass.extend({
+	pageUrl: pageUrl,
 	fromSettings: fromSettings,
 	activePolicy: activePolicy,
 	label: label,

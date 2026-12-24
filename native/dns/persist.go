@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -23,6 +24,8 @@ import (
 const maxHistory = 8192
 const maxJournal = 4 << 20
 const maxHistoryBytes = 2 << 20
+
+var errHistoryFull = errors.New("DNS binding history capacity exhausted")
 
 type bootStamp struct {
 	Boot   string
@@ -168,6 +171,64 @@ func (l *ledger) recordDelta(v savedBinding) int64 {
 	return n
 }
 
+// Reserve the whole answer before advancing the watermark or publishing to nft.
+// Retired addresses stay burned: compaction never changes Next4/Next6.
+func (l *ledger) reserveHistory(stamp bootStamp, records []savedBinding) error {
+	count, size := len(l.history), l.historyBytes
+	renewing := make(map[string]bool, len(records))
+	for _, v := range records {
+		key := historyKey(v.Name, v.Policy, v.Real)
+		renewing[key] = true
+		if _, ok := l.history[key]; !ok {
+			count++
+		}
+		// A later record shrinking cannot fund an earlier append.
+		size += max(0, l.recordDelta(v))
+	}
+	if count <= maxHistory && size <= maxHistoryBytes {
+		return nil
+	}
+	var expired []string
+	for k, v := range l.history {
+		if !renewing[k] && (v.Boot != stamp.Boot || v.Until <= int64(stamp.Uptime)) {
+			expired = append(expired, k)
+		}
+	}
+	if len(expired) == 0 {
+		return errHistoryFull
+	}
+	// Uptime is comparable only within one boot. Retire prior boots first.
+	sort.Slice(expired, func(i, j int) bool {
+		a, b := l.history[expired[i]], l.history[expired[j]]
+		if a.Boot != b.Boot {
+			if a.Boot == stamp.Boot || b.Boot == stamp.Boot {
+				return b.Boot == stamp.Boot
+			}
+			return a.Boot < b.Boot
+		}
+		return a.Until < b.Until
+	})
+	kept := maps.Clone(l.history)
+	var freed int64
+	for _, k := range expired {
+		freed += int64(len(encodeRecord(kept[k])))
+		delete(kept, k)
+		count--
+		// Leave room for a batch of new identities between flash rewrites.
+		if count <= maxHistory*3/4 && size-freed <= maxHistoryBytes*3/4 {
+			break
+		}
+	}
+	if count > maxHistory || size-freed > maxHistoryBytes {
+		return errHistoryFull
+	}
+	if err := l.compact(kept); err != nil {
+		return err
+	}
+	l.history, l.historyBytes = kept, l.historyBytes-freed
+	return nil
+}
+
 func (l *ledger) record(v savedBinding) error {
 	key := historyKey(v.Name, v.Policy, v.Real)
 	if old, ok := l.history[key]; ok && old.Boot == v.Boot && old.Fake == v.Fake && old.Until >= v.Until-int64(time.Second) {
@@ -178,7 +239,7 @@ func (l *ledger) record(v savedBinding) error {
 	}
 	delta := l.recordDelta(v)
 	if l.historyBytes+delta > maxHistoryBytes {
-		return errors.New("DNS binding history capacity exhausted")
+		return errHistoryFull
 	}
 	f, err := privateOpen(l.path+".bindings", unix.O_WRONLY|unix.O_APPEND)
 	if err != nil {
@@ -208,23 +269,31 @@ func (l *ledger) record(v savedBinding) error {
 	if info.Size() < 3<<20 {
 		return nil
 	}
+	return l.compact(l.history)
+}
+
+func (l *ledger) compact(history map[string]savedBinding) error {
 	tmp, err := os.CreateTemp(filepath.Dir(l.path), ".bindings-")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	keys := make([]string, 0, len(l.history))
-	for k := range l.history {
+	keys := make([]string, 0, len(history))
+	for k := range history {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	out := bufio.NewWriterSize(tmp, 64<<10)
 	for _, k := range keys {
-		if _, err = tmp.Write(encodeRecord(l.history[k])); err != nil {
+		if _, err = out.Write(encodeRecord(history[k])); err != nil {
 			tmp.Close()
 			return err
 		}
 	}
-	if err = tmp.Sync(); err == nil {
+	if err = out.Flush(); err == nil {
+		err = tmp.Sync()
+	}
+	if err == nil {
 		err = tmp.Close()
 	} else {
 		tmp.Close()

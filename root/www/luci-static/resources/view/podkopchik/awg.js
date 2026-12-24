@@ -100,36 +100,51 @@ function runtimeText(runtime) {
 function connectionCard(item, actions) {
 	var valid = item.status === 'valid';
 	var runtime = item.runtime || {};
-	return E('article', { 'class': 'cbi-section', 'data-awg-id': item.id,
-		'style': 'border:1px solid var(--border-color-medium,#ccc);border-radius:4px;padding:12px;margin:0 0 12px;min-width:0' }, [
-		E('h3', { 'style': 'margin:0 0 6px;overflow-wrap:anywhere' }, item.name),
-		E('div', {}, 'AmneziaWG 3.1'),
-		E('div', { 'style': 'overflow-wrap:anywhere' }, _('Identifier') + ': ' + item.id),
-		E('div', { 'style': 'overflow-wrap:anywhere' }, _('Endpoint') + ': ' + (item.endpoints || []).join(', ')),
-		E('div', {}, _('Added on') + ': ' + dateText(item.created_at)),
-		E('div', { 'style': 'color:' + (valid ? '#2e7d32' : '#c62828') }, valid ? _('Configuration is valid') : _('Configuration needs attention')),
-		E('div', {}, _('Last configuration check') + ': ' + dateText(item.checked_at)),
-		E('div', {}, _('Role') + ': ' + roleText(item.role, item.priority)),
-		E('div', {}, _('Interface') + ': ' + (runtime.running ? _('Started') : _('Stopped'))),
-		E('div', { 'style': 'color:' + (runtimeText(runtime) == _('Available') ? '#2e7d32' : runtime.status == 'down' ? '#c62828' : '#6b7280') }, runtimeText(runtime)),
+	var availability = runtimeText(runtime);
+	function button(action, text, style) {
+		return E('button', { 'class': 'cbi-button' + (style ? ' ' + style : ''), click: function() { action(item); } }, text);
+	}
+
+	return E('article', { 'data-awg-id': item.id,
+		'style': 'border-bottom:1px solid var(--border-color-medium,#bbb);padding:14px 0;overflow-wrap:anywhere' }, [
+		E('div', { 'class': 'pkc-awg-line' }, [
+			E('h3', { style: 'margin:0;flex:1 1 200px;min-width:0' }, [item.name]),
+			E('strong', {}, roleText(item.role, item.priority)),
+			E('span', {}, runtime.running ? _('Started') : _('Stopped')),
+			E('strong', { style: 'color:' + (availability == _('Available') ? '#2e7d32' : runtime.status == 'down' ? '#c62828' : 'inherit') }, availability),
+			runtime.latency_ms != null ? E('span', {}, _('HTTPS latency') + ': ' + Number(runtime.latency_ms) + ' ms') : ''
+		]),
+		!valid ? E('div', { 'class': 'alert-message warning' }, _('Configuration needs attention')) : '',
 		runtime.reason && runtime.reason != 'stopped' && runtime.reason != 'not_checked' ? E('div', {}, _('Technical details') + ': ' + errorText({ error: runtime.reason })) : '',
-		E('div', {}, _('Last handshake') + ': ' + (runtime.handshake_at ? dateText(runtime.handshake_at) : _('No handshake yet'))),
-		runtime.latency_ms != null ? E('div', {}, _('HTTPS latency') + ': ' + Number(runtime.latency_ms) + ' ms') : '',
-		runtime.external_ip ? E('div', {}, _('External IP') + ': ' + runtime.external_ip) : '',
-		E('div', {}, _('Last checked') + ': ' + dateText(runtime.checked_at)),
-		E('div', {}, _('Last successful check') + ': ' + dateText(runtime.last_success_at)),
-		runtime.rx_bytes != null ? E('div', {}, _('Received / sent') + ': ' + Number(runtime.rx_bytes) + ' / ' + Number(runtime.tx_bytes) + ' B') : '',
-		E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px' }, [
-			E('button', { 'class': 'cbi-button', 'click': function() { actions.start(item); } }, _('Start')),
-			E('button', { 'class': 'cbi-button', 'click': function() { actions.stop(item); } }, _('Stop')),
-			E('button', { 'class': 'cbi-button', 'click': function() { actions.restart(item); } }, _('Restart')),
-			E('button', { 'class': 'cbi-button', 'click': function() { actions.check(item); } }, _('Check connection')),
-			E('button', { 'class': 'cbi-button', 'click': function() { actions.assign(item); } }, _('Connection role')),
-			E('button', { 'class': 'cbi-button', 'click': function() { actions.probe(item); } }, _('Check settings')),
-			valid ? E('button', { 'class': 'cbi-button', 'click': function() { actions.settings(item); } }, _('Edit')) : '',
-			E('button', { 'class': 'cbi-button', 'click': function() { actions.edit(item); } }, _('Rename or replace .conf')),
-			E('button', { 'class': 'cbi-button', 'click': function() { actions.validate(item); } }, _('Check configuration')),
-			E('button', { 'class': 'cbi-button cbi-button-negative', 'click': function() { actions.remove(item); } }, _('Delete'))
+		E('div', { 'class': 'pkc-awg-line' }, [
+			valid ? button(actions.settings, _('Edit')) : '',
+			button(actions.assign, _('Connection role')),
+			button(actions.check, _('Check connection'))
+		]),
+		E('details', {}, [
+			E('summary', {}, _('Details and actions')),
+			E('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px;margin:10px 0' }, [
+				E('div', {}, 'AmneziaWG 3.1'),
+				E('div', {}, [_('Identifier') + ': ' + item.id]),
+				E('div', {}, [_('Endpoint') + ': ' + (item.endpoints || []).join(', ')]),
+				E('div', {}, _('Added on') + ': ' + dateText(item.created_at)),
+				valid ? E('div', {}, _('Configuration is valid')) : '',
+				E('div', {}, _('Last configuration check') + ': ' + dateText(item.checked_at)),
+				E('div', {}, _('Last handshake') + ': ' + (runtime.handshake_at ? dateText(runtime.handshake_at) : _('No handshake yet'))),
+				runtime.external_ip ? E('div', {}, _('External IP') + ': ' + runtime.external_ip) : '',
+				E('div', {}, _('Last checked') + ': ' + dateText(runtime.checked_at)),
+				E('div', {}, _('Last successful check') + ': ' + dateText(runtime.last_success_at)),
+				runtime.rx_bytes != null ? E('div', {}, _('Received / sent') + ': ' + Number(runtime.rx_bytes) + ' / ' + Number(runtime.tx_bytes) + ' B') : ''
+			]),
+			E('div', { 'class': 'pkc-awg-line' }, [
+				button(actions.start, _('Start')),
+				button(actions.stop, _('Stop')),
+				button(actions.restart, _('Restart')),
+				button(actions.probe, _('Check settings')),
+				button(actions.edit, _('Rename or replace .conf')),
+				button(actions.validate, _('Check configuration')),
+				button(actions.remove, _('Delete'), 'cbi-button-negative')
+			])
 		])
 	]);
 }
@@ -145,8 +160,8 @@ return view.extend({
 			if (!result.ok) throw new Error(errorText(result));
 			ui.hideModal();
 			ui.addNotification(null, E('p', {}, result.native_apply && result.native_apply.confirmation_required
-				? _('Native Apply is pending. Open Status and confirm the configuration before the rollback deadline.')
-				: result.native_staged ? _('AWG profile saved. To activate it, apply settings on the Status page and confirm after checking connectivity.') : success), 'info');
+				? _('Native Apply is pending. Open Overview and confirm the configuration before the rollback deadline.')
+				: result.native_staged ? _('AWG profile saved. To activate it, apply settings on the Overview page and confirm after checking connectivity.') : success), 'info');
 			return callList().then(function(data) { self.updateList(data); });
 		}).catch(function(error) {
 			ui.addNotification(null, E('p', {}, error.message || _('AWG operation failed.')), 'error');
@@ -333,15 +348,23 @@ return view.extend({
 		}
 		udp.addEventListener('change', change);
 		ipv6.addEventListener('change', change);
-		return E('div', {}, [
-			E('h2', {}, 'Podkopchik'),
-			E('h3', {}, _('AmneziaWG')),
-			E('p', { 'class': 'alert-message warning' }, _('Experimental AWG integration. UDP and IPv6 interception are off by default and can be enabled independently. Disabled protocols are not protected by transparent routing.')),
-			E('div', {}, E('label', {}, [ udp, ' ', _('UDP LAN interception (experimental)') ])),
-			E('div', {}, E('label', {}, [ ipv6, ' ', _('IPv6 LAN interception (experimental)') ])),
+		return E('div', { 'class': 'pkc-awg' }, [
+			E('style', {}, [
+				'.pkc-awg-line{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:8px 0}',
+				'.pkc-awg summary{cursor:pointer;padding:6px 0}',
+				'.pkc-awg .cbi-button{max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}'
+			].join('\n')),
+			E('div', { 'class': 'pkc-awg-line' }, [
+				E('h2', { style: 'margin:0;flex:1' }, _('AmneziaWG')),
+				E('button', { 'class': 'cbi-button cbi-button-add', 'click': function() { self.editConnection(null); } }, _('Import .conf'))
+			]),
 			this.list,
-			E('button', { 'class': 'cbi-button cbi-button-add', 'click': function() { self.editConnection(null); } }, _('Import .conf')),
-			' ',
+			E('details', { style: 'margin:14px 0' }, [
+				E('summary', {}, _('UDP and IPv6 interception (experimental)')),
+				E('p', { 'class': 'alert-message warning' }, _('Experimental AWG integration. UDP and IPv6 interception are off by default and can be enabled independently. Disabled protocols are not protected by transparent routing.')),
+				E('div', {}, E('label', {}, [ udp, ' ', _('UDP LAN interception (experimental)') ])),
+				E('div', {}, E('label', {}, [ ipv6, ' ', _('IPv6 LAN interception (experimental)') ]))
+			]),
 			E('button', { class: 'cbi-button', click: function() { self.perform(function() { return callRecover(); }, _('Connection change recovered.')); } }, _('Recover connection change'))
 		]);
 	},

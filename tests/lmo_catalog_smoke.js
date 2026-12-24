@@ -87,6 +87,12 @@ function lookup(key) {
 
 assert.notStrictEqual(lmo.readUInt32LE(0), 0x950412de, 'catalog must not be GNU .mo format');
 assert.strictEqual(lookup('Proxy Links'), 'Прокси-ссылки');
+assert.strictEqual(lookup('Overview'), 'Обзор');
+assert.strictEqual(lookup('Connections'), 'Подключения');
+assert.strictEqual(lookup('Rules'), 'Правила');
+assert.strictEqual(lookup('Devices'), 'Устройства');
+assert.strictEqual(lookup('System'), 'Система');
+assert.strictEqual(lookup('Open Overview'), 'Открыть «Обзор»');
 assert.strictEqual(lookup('Domain Groups'), 'Доменные группы');
 assert.strictEqual(lookup('Presets'), 'Пресеты');
 assert.strictEqual(lookup('Apply settings'), 'Применить настройки');

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/netip"
@@ -31,7 +32,7 @@ func persistentPublisher(t *testing.T) (*publisher, *bootStamp, *int) {
 func TestPersistentCapacityFailsBeforeCommitOrAllocation(t *testing.T) {
 	for _, bound := range []string{"identities", "bytes"} {
 		t.Run(bound, func(t *testing.T) {
-			w, _, commits := persistentPublisher(t)
+			w, stamp, commits := persistentPublisher(t)
 			if err := w.ledger.loadHistory(w.policy); err != nil {
 				t.Fatal(err)
 			}
@@ -39,7 +40,7 @@ func TestPersistentCapacityFailsBeforeCommitOrAllocation(t *testing.T) {
 				w.ledger.historyBytes = maxHistoryBytes
 			} else {
 				for i := 0; i < maxHistory; i++ {
-					w.ledger.history[strconv.Itoa(i)] = savedBinding{}
+					w.ledger.history[strconv.Itoa(i)] = savedBinding{Boot: stamp.Boot, Until: int64(stamp.Uptime + time.Minute)}
 				}
 			}
 			before := w.ledger.data
@@ -47,6 +48,105 @@ func TestPersistentCapacityFailsBeforeCommitOrAllocation(t *testing.T) {
 				t.Fatal("capacity failure committed or consumed an address")
 			}
 		})
+	}
+}
+
+func TestPersistentPressureKeepsLiveAndRenewedBindings(t *testing.T) {
+	w, stamp, _ := persistentPublisher(t)
+	// Fill the real journal to the byte limit before the identity limit.
+	var journal bytes.Buffer
+	real := netip.MustParseAddr("203.0.113.80")
+	var saved []savedBinding
+	for i := uint32(1); i <= maxHistory; i++ {
+		fake, err := addressAt(w.policy.pools[true], i)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := savedBinding{
+			Name:   "asset-" + strconv.Itoa(int(i)) + ".protected.example",
+			Policy: w.policy.Groups[0].Policy, Real: real.String(), Fake: fake.String(),
+			Boot: stamp.Boot, Until: int64(time.Millisecond * time.Duration(i)),
+		}
+		switch i {
+		case 1:
+			v.Until = int64(stamp.Uptime + time.Minute)
+		case 2:
+			v.Boot = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+			v.Until = int64(24 * time.Hour)
+		}
+		line := encodeRecord(v)
+		if journal.Len()+len(line) > maxHistoryBytes {
+			break
+		}
+		journal.Write(line)
+		saved = append(saved, v)
+	}
+	next := w.ledger.data
+	next.Next4 = uint32(len(saved) + 1)
+	if len(saved) >= maxHistory {
+		t.Fatal("expected to exercise the byte limit first")
+	}
+	if err := w.ledger.save(next); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(w.ledger.path+".bindings", journal.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Renew one of the oldest expired entries in the same multi-address reply.
+	ips := []netip.Addr{real, real.Next(), real.Next().Next()}
+	t.Run("failed replacement", func(t *testing.T) {
+		if err := w.ledger.loadHistory(w.policy); err != nil {
+			t.Fatal(err)
+		}
+		// Force rename to fail without relying on process permissions.
+		broken := *w.ledger
+		broken.path = t.TempDir() + "/watermark"
+		if err := os.Mkdir(broken.path+".bindings", 0700); err != nil {
+			t.Fatal(err)
+		}
+		pub := &publisher{policy: w.policy, ledger: &broken, commit: func(context.Context, []binding, time.Time) error {
+			t.Fatal("kernel commit attempted after failed compaction")
+			return nil
+		}}
+		_, err := pub.publishName(context.Background(), 0, ips, 60, saved[2].Name)
+		if err == nil || !pub.poisoned || broken.data != next || len(broken.history) != len(saved) || broken.historyBytes != int64(journal.Len()) {
+			t.Fatal("failed compaction advanced allocator or discarded history", err)
+		}
+	})
+	got, err := w.publishName(context.Background(), 0, ips, 60, saved[2].Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].String() != saved[2].Fake || w.ledger.data.Next4 != next.Next4+2 {
+		t.Fatal("refresh changed identity or rewound the allocation watermark")
+	}
+	w = reopenPublisher(t, w)
+	var replayed []binding
+	w.commit = func(_ context.Context, b []binding, _ time.Time) error {
+		replayed = append(replayed, b...)
+		return nil
+	}
+	if err := w.restore(); err != nil {
+		t.Fatal(err)
+	}
+	if len(replayed) != 4 || w.ledger.historyBytes > maxHistoryBytes*3/4 {
+		t.Fatal("live entries or compaction headroom lost after restart", len(replayed), w.ledger.historyBytes)
+	}
+	for _, i := range []int{0, 2, len(saved) - 1} {
+		v := saved[i]
+		if w.ledger.history[historyKey(v.Name, v.Policy, v.Real)].Fake != v.Fake {
+			t.Fatal("lost live, renewed or recent identity", i)
+		}
+	}
+	for _, i := range []int{1, 3} {
+		v := saved[i]
+		if _, ok := w.ledger.history[historyKey(v.Name, v.Policy, v.Real)]; ok {
+			t.Fatal("obsolete history survived pressure", i)
+		}
+		again, err := w.publishName(context.Background(), 0, ips[:1], 60, v.Name)
+		if err != nil || again[0].String() == v.Fake {
+			t.Fatal("retired address reused", err)
+		}
 	}
 }
 

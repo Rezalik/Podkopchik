@@ -123,7 +123,10 @@ const modules = {
 				return [{ tag: 'proxy_main', role: 'main', enabled: '1' }];
 
 			if (type === 'domain_rule')
-				return [{ enabled: '1', group_tag: 'youtube' }];
+				return [
+					{ enabled: '1', group_tag: 'youtube', group_name: 'YouTube', domain: 'youtube.com' },
+					{ enabled: '1', group_tag: 'youtube', group_name: 'YouTube', domain: 'youtu.be' }
+				];
 
 			return [];
 		}
@@ -299,6 +302,21 @@ console.log('Mixed AWG/VLESS Status render smoke OK: stopped override, backup la
 	};
 	function button(root,label){let result;walk(root,node=>{if(node.tag==='button'&&textOf(node)===label)result=node;});return result;}
 	const page=view.render(['Routing engine: native\n'+JSON.stringify(pending)]);
+	const links = [];
+	let serviceActions;
+	walk(page, node => {
+		if (node.tag === 'a') links.push(node.attrs.href);
+		if (node.tag === 'details' && button(node, 'Restart service')) serviceActions = node;
+	});
+	require('assert').deepStrictEqual(links, [
+		'/admin/services/podkopchik/rules/presets',
+		'/admin/services/podkopchik/rules/domain-rules#group-youtube'
+	]);
+	if (!serviceActions || serviceActions.attrs.open || !button(serviceActions, 'Disable traffic routing'))
+		throw Error('Service actions must start collapsed');
+	await button(page, 'Refresh').attrs.click();
+	require('assert').deepStrictEqual(calls, [['status']]);
+	calls.length = 0;
 	await button(page,'Apply settings').attrs.click();
 	if(!calls.some(a=>a[0]==='apply')||!calls.some(a=>a[0]==='status')||calls.some(a=>a[0]==='native-confirm'))
 		throw Error('Status Apply must refresh DOM and leave confirmation explicit');

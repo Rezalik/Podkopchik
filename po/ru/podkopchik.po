@@ -13,6 +13,51 @@ msgstr ""
 msgid "Advanced"
 msgstr "Дополнительно"
 
+msgid "Overview"
+msgstr "Обзор"
+
+msgid "Connections"
+msgstr "Подключения"
+
+msgid "VLESS"
+msgstr "VLESS"
+
+msgid "Rules"
+msgstr "Правила"
+
+msgid "Devices"
+msgstr "Устройства"
+
+msgid "System"
+msgstr "Система"
+
+msgid "Automatic"
+msgstr "Автоматически"
+
+msgid "Search groups, domains, IPs or connections"
+msgstr "Поиск по группе, домену, IP или подключению"
+
+msgid "No matching groups."
+msgstr "Группы не найдены."
+
+msgid "Configured domain routes"
+msgstr "Настроенные маршруты доменов"
+
+msgid "Service actions"
+msgstr "Действия со службой"
+
+msgid "Details and actions"
+msgstr "Подробности и действия"
+
+msgid "UDP and IPv6 interception (experimental)"
+msgstr "Перехват UDP и IPv6 (экспериментально)"
+
+msgid "Connection checks"
+msgstr "Проверки доступности"
+
+msgid "Updates and logging"
+msgstr "Обновления и журнал"
+
 msgid "Add"
 msgstr "Добавить"
 
@@ -958,6 +1003,12 @@ msgstr "Claude Code"
 msgid "Sony PlayStation"
 msgstr "Sony PlayStation"
 
+msgid "Gorilla Tag"
+msgstr "Gorilla Tag"
+
+msgid "Roblox"
+msgstr "Roblox"
+
 msgid "Discord"
 msgstr "Discord"
 
@@ -1291,11 +1342,11 @@ msgstr "Сохранённая конфигурация прошла прове�
 msgid "Migration validation failed. Check the saved LAN, profiles, pools and port reservations."
 msgstr "Проверка не прошла. Проверьте сохранённые настройки LAN, профили, пулы и занятые порты."
 
-msgid "Apply the saved settings to the LAN and enable Native routing? Verify DNS and internet access, then confirm on Status."
-msgstr "Применить сохранённые настройки к LAN и включить Native? Проверьте DNS и доступ в интернет, затем подтвердите на странице «Статус»."
+msgid "Apply the saved settings to the LAN and enable Native routing? Verify DNS and internet access, then confirm on Overview."
+msgstr "Применить сохранённые настройки к LAN и включить Native? Проверьте DNS и доступ в интернет, затем подтвердите на странице «Обзор»."
 
-msgid "Migration did not return an Apply token. Check Status before retrying."
-msgstr "Миграция не вернула идентификатор применения. Проверьте страницу «Статус» перед повторной попыткой."
+msgid "Migration did not return an Apply token. Check Overview before retrying."
+msgstr "Миграция не вернула идентификатор применения. Проверьте страницу «Обзор» перед повторной попыткой."
 
 msgid "Router target"
 msgstr "Целевая модель роутера"
@@ -1660,8 +1711,8 @@ msgstr "Защищённые подключения недоступны; защ
 msgid "Protected recovery is active. Stock DNS is restored; apply again to restore exact domain policies."
 msgstr "Включено защищённое восстановление. Штатный DNS восстановлен; повторите применение для восстановления точных доменных политик."
 
-msgid "Native Apply is pending. Open Status and confirm the configuration before the rollback deadline."
-msgstr "Native Apply ожидает подтверждения. Откройте «Состояние» и подтвердите конфигурацию до истечения срока автоматического отката."
+msgid "Native Apply is pending. Open Overview and confirm the configuration before the rollback deadline."
+msgstr "Native Apply ожидает подтверждения. Откройте «Обзор» и подтвердите конфигурацию до истечения срока автоматического отката."
 
 msgid "Routing requested"
 msgstr "Маршрутизация запрошена"
@@ -1672,8 +1723,8 @@ msgstr "Режим восстановления"
 msgid "Repair in place; emergency recovery is reserved for management loss or a critical failure."
 msgstr "Исправление на месте; аварийное восстановление используется при потере управления или критическом сбое."
 
-msgid "Native Apply switches the configured LAN and requires explicit confirmation on Status. Emergency recovery remains active."
-msgstr "Применение Native переключает настроенную LAN и требует явного подтверждения на странице «Состояние». Аварийное восстановление остаётся активным."
+msgid "Native Apply switches the configured LAN and requires explicit confirmation on Overview. Emergency recovery remains active."
+msgstr "Применение Native переключает настроенную LAN и требует явного подтверждения на странице «Обзор». Аварийное восстановление остаётся активным."
 
 msgid "Base routing policy"
 msgstr "Основная политика маршрутизации"
@@ -1699,8 +1750,8 @@ msgstr "Native-маршрутизация сейчас не активна."
 msgid "Policy application"
 msgstr "Применение политики"
 
-msgid "Native Apply is pending. Open Status, verify connectivity and confirm. Emergency recovery remains active."
-msgstr "Native Apply ожидает подтверждения. Откройте «Состояние», проверьте соединение и подтвердите изменения. Аварийное восстановление остаётся активным."
+msgid "Native Apply is pending. Open Overview, verify connectivity and confirm. Emergency recovery remains active."
+msgstr "Native Apply ожидает подтверждения. Откройте «Обзор», проверьте соединение и подтвердите изменения. Аварийное восстановление остаётся активным."
 
 msgid "Saved routing policy is invalid."
 msgstr "Сохранённая политика маршрутизации некорректна."
@@ -1798,8 +1849,8 @@ msgstr "Трафик вне правил блокируется. Явные пр
 msgid "Traffic outside the rules also uses an available main or backup transport. If none is suitable, it is blocked."
 msgstr "Трафик вне правил тоже направляется через доступное основное или резервное подключение. Если подходящего подключения нет, он блокируется."
 
-msgid "Open Status"
-msgstr "Открыть «Состояние»"
+msgid "Open Overview"
+msgstr "Открыть «Обзор»"
 
 msgid "Request emergency recovery"
 msgstr "Запросить аварийное восстановление"
@@ -1828,5 +1879,5 @@ msgstr "Переименовать или заменить .conf"
 msgid "The profile changed. Refresh the page before editing."
 msgstr "Профиль изменился. Обновите страницу перед редактированием."
 
-msgid "AWG profile saved. To activate it, apply settings on the Status page and confirm after checking connectivity."
-msgstr "Профиль AWG сохранён. Для активации примените настройки на странице статуса и подтвердите их после проверки связи."
+msgid "AWG profile saved. To activate it, apply settings on the Overview page and confirm after checking connectivity."
+msgstr "Профиль AWG сохранён. Для активации примените настройки на странице «Обзор» и подтвердите их после проверки связи."

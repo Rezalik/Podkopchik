@@ -478,6 +478,45 @@ function technicalDetails(data, health) {
 	return rows;
 }
 
+function configuredRoutes(model) {
+	var labels = Object.assign(Object.create(null), model.labels);
+	(uci.sections('podkopchik', 'proxy_group') || []).forEach(function(group) {
+		labels[group.tag || group.name] = group.name || group.tag;
+	});
+	labels.auto_proxy_group = _('Automatic');
+	labels.direct = _('Direct');
+	var seen = Object.create(null);
+	var rows = [];
+	(uci.sections('podkopchik', 'domain_rule') || []).forEach(function(rule) {
+		var target = rule.target || 'auto_proxy_group';
+		var tag = rule.group_tag || '';
+		// Older configurations have one UCI section per domain.
+		var key = JSON.stringify([tag || rule.group_name, target, rule.enabled == '0']);
+		if ((tag || rule.group_name) && seen[key]) return;
+		seen[key] = true;
+		var name = rule.group_name || rule.name || tag || [].concat(rule.domain || [])[0] || _('Domain group');
+		var anchor = /^[a-z0-9_]+$/.test(tag) ? '#group-' + tag : '';
+		rows.push(E('div', { 'class': 'pkc-route' }, [
+			E('a', { href: routing.pageUrl('rules/domain-rules') + anchor }, [name]),
+			E('span', {}, [rule.enabled == '0' ? _('Disabled') : labels[target] || target])
+		]));
+	});
+	return E('div', { 'class': 'pkc-routes' }, [
+		E('div', { 'class': 'pkc-tools' }, [
+			E('h3', { style: 'margin:0;flex:1' }, _('Configured domain routes')),
+			E('a', { href: routing.pageUrl('rules/presets') }, _('Add preset'))
+		]),
+		rows.length ? E('div', { 'class': 'pkc-route-list' }, rows) : E('p', _('No domain groups configured.'))
+	]);
+}
+
+function metric(title, value) {
+	return E('div', { style: 'min-width:0;overflow-wrap:anywhere' }, [
+		E('div', { style: 'font-size:0.92em;margin-bottom:4px' }, title),
+		E('strong', {}, [value])
+	]);
+}
+
 function renderCards(statusText, awg) {
 	if (statusText.indexOf('Routing engine: native') >= 0) {
 		var native;
@@ -489,19 +528,34 @@ function renderCards(statusText, awg) {
 		var policy = routing.activePolicy(native);
 		var configuredPolicy = native.configured_classification;
 		var model = simpleProxyModel();
-		var children = [card(_('Universal Routing Engine'), disabled ? 'inactive' : native.ready && !allDown ? 'ok' : 'warning',
-			disabled ? _('Disabled') : allDown ? _('Protected transports are unavailable; protected traffic is blocked.') :
-				native.phase === 'recovery' ? _('Protected DNS recovery is active without exact domain mappings. Apply again to restore domain policies.') :
-				native.ready ? _('Native routing is ready.') : _('Native routing is not ready. Check the transaction status.'),
-			disabled ? '' : native.xray_required ? _('Xray is required by the selected proxy transport.') : _('AWG Native does not require Xray.')),
-			card(_('Active routing policy'), !policyLive || !policy ? 'inactive' : native.ready ? 'ok' : 'warning',
-				disabled ? _('Disabled') : policyLive ? routing.label(policy) : _('Routing policy is not confirmed as active.'),
-				policyLive ? routing.description(policy) : ''),
-			card(_('Connection for proxy rules'), disabled ? 'inactive' : allDown ? 'warning' : 'ok',
-				E('span', { 'style': 'overflow-wrap:anywhere' }, disabled || allDown ? _('None') :
-					model.labels[native.automatic?.active] || native.automatic?.active || _('None')),
-				policy && policy.unknown === 'direct' ? _('This connection handles matching rules and protected DNS, not all LAN traffic.') : ''),
-			speedLimitSummary(speedLimitModel())];
+		var tone = disabled ? 'inactive' : native.ready && !allDown && native.phase !== 'recovery' ? 'ok' : 'warning';
+		var state = disabled ? _('Disabled') : allDown ? _('Protected transports are unavailable; protected traffic is blocked.') :
+			native.phase === 'recovery' ? _('Protected DNS recovery is active without exact domain mappings. Apply again to restore domain policies.') :
+			native.ready ? _('Native routing is ready.') : _('Native routing is not ready. Check the transaction status.');
+		var metrics = [
+			metric(_('Active routing policy'), disabled ? _('Disabled') : policyLive ? routing.label(policy) : _('Routing policy is not confirmed as active.')),
+			metric(_('Connection for proxy rules'), !policyLive || allDown ? _('None') :
+				model.labels[native.automatic?.active] || native.automatic?.active || _('None'))
+		];
+		if (native.rules)
+			metrics.push(metric(_('Routing rules'),
+				_('Domains: %d, IP rules: %d, LAN rules: %d').format(native.rules.domains || 0, native.rules.ips || 0, native.rules.clients || 0)));
+		var children = [
+			E('div', { 'class': 'pkc-tools' }, [
+				E('span', { style: 'border-radius:50%;width:10px;height:10px;background:' + COLORS[tone].border }),
+				E('strong', { style: 'flex:1' }, state)
+			]),
+			E('div', { 'class': 'pkc-metrics' }, metrics)
+		];
+		if (policyLive)
+			children.push(E('details', {}, [
+				E('summary', {}, _('Technical details')),
+				E('p', {}, routing.description(policy)),
+				policy && policy.unknown === 'direct' ? E('p', {}, _('This connection handles matching rules and protected DNS, not all LAN traffic.')) : '',
+				E('p', {}, native.xray_required ? _('Xray is required by the selected proxy transport.') : _('AWG Native does not require Xray.'))
+			]));
+		var limits = speedLimitModel();
+		if (limits.length) children.push(speedLimitSummary(limits));
 		if (routing.differs(policy, configuredPolicy))
 			children.push(card(_('Saved routing policy'), 'warning', routing.label(configuredPolicy),
 				_('Saved routing policy differs from the active policy. Apply is required.')));
@@ -511,21 +565,18 @@ function renderCards(statusText, awg) {
 			children.push(card(_('Saved routing engine'), 'warning',
 				native.configured_engine === 'native' ? _('Universal Routing Engine') : _('Legacy'),
 				_('Saved routing engine differs from the active engine. Apply is required.')));
-		if (native.rules)
-			children.push(card(_('Routing rules'), 'inactive',
-				_('Domains: %d, IP rules: %d, LAN rules: %d').format(native.rules.domains || 0, native.rules.ips || 0, native.rules.clients || 0)));
 		if (native.pending) {
-			children.push(card(_('Confirm Native Apply'), 'warning', native.recovery_policy === 'repair'
-				? _('Native Apply is pending. Open Status, verify connectivity and confirm. Emergency recovery remains active.')
-				: _('Check DNS and internet access, then confirm before the rollback deadline.')));
+			var pending = [E('p', {}, native.recovery_policy === 'repair'
+				? _('Native Apply is pending. Open Overview, verify connectivity and confirm. Emergency recovery remains active.')
+				: _('Check DNS and internet access, then confirm before the rollback deadline.'))];
 			['native-confirm', 'native-abort'].forEach(function(command) {
 				var emergency = command === 'native-abort' && native.recovery_policy === 'repair';
 				function submit() {
 					return fs.exec_direct('/usr/bin/podkopchikctl', [command, native.pending]).then(function() { window.location.reload(); })
 						.catch(function(err) { ui.addNotification(_('Apply'), E('p', {}, err.message || String(err)), 'error'); });
 				}
-				children.push(E('button', {
-					'class': 'btn cbi-button',
+				pending.push(E('button', {
+					'class': command === 'native-confirm' ? 'btn cbi-button cbi-button-apply' : 'btn cbi-button cbi-button-negative',
 					'disabled': command === 'native-confirm' && !native.ready,
 					'click': ui.createHandlerFn(null, function() {
 						if (!emergency) return submit();
@@ -541,7 +592,9 @@ function renderCards(statusText, awg) {
 					})
 				}, command === 'native-confirm' ? _('Confirm Native Apply') : emergency ? _('Request emergency recovery') : _('Roll back Native Apply')));
 			});
+			children.unshift(E('div', { 'class': 'alert-message warning pkc-tools' }, pending));
 		}
+		children.push(configuredRoutes(model));
 		return children;
 	}
 	var data = parseStatus(statusText);
@@ -655,30 +708,40 @@ return view.extend({
 			});
 		}
 
-		return E([
-			E('h2', _('Podkopchik')),
-			E('div', { 'class': 'cbi-section' }, [
-				E('button', {
-					'class': 'btn cbi-button cbi-button-apply',
-					'click': ui.createHandlerFn(this, action, [ 'apply' ])
-				}, _('Apply settings')),
-				' ',
-				E('button', {
-					'class': 'btn cbi-button',
-					'click': ui.createHandlerFn(this, action, [ 'health' ])
-				}, _('Check proxy availability')),
-				' ',
-				E('button', {
-					'class': 'btn cbi-button',
-					'click': ui.createHandlerFn(this, action, [ 'restart' ])
-				}, _('Restart service')),
-				' ',
-				E('button', {
-					'class': 'btn cbi-button cbi-button-remove',
-					'click': ui.createHandlerFn(this, action, [ 'cleanup' ])
-				}, _('Disable traffic routing'))
+		function commandButton(command, title, style) {
+			return E('button', {
+				'class': 'btn cbi-button ' + (style || ''),
+				click: ui.createHandlerFn(null, action, [command])
+			}, title);
+		}
+
+		return E('div', { 'class': 'pkc-overview' }, [
+			E('style', {}, [
+				'.pkc-overview .pkc-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}',
+				'.pkc-overview .btn{max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}',
+				'.pkc-overview summary{cursor:pointer;padding:8px 0}',
+				'.pkc-metrics,.pkc-route-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px}',
+				'.pkc-metrics{padding:14px 0;border-block:1px solid var(--border-color-medium,#bbb)}',
+				'.pkc-route-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:0 28px}',
+				'.pkc-route{display:grid;grid-template-columns:2fr 3fr;gap:10px;align-items:center;overflow-wrap:anywhere;padding:10px 0;border-bottom:1px solid var(--border-color-medium,#bbb)}',
+				'.pkc-route span{text-align:right}.pkc-routes{margin:18px 0}',
+				'.pkc-routes h3{line-height:1.3;overflow-wrap:anywhere}',
+				'@media(max-width:520px){.pkc-overview .pkc-tools{gap:8px}.pkc-overview .btn{flex-grow:1}.pkc-routes h3{font-size:16px}}'
+			].join('\n')),
+			E('div', { 'class': 'pkc-tools' }, [
+				E('h2', { style: 'margin:0;flex:1' }, _('Podkopchik')),
+				E('button', { 'class': 'btn cbi-button', click: ui.createHandlerFn(this, refresh) }, _('Refresh')),
+				commandButton('health', _('Check proxy availability')),
+				commandButton('apply', _('Apply settings'), 'cbi-button-apply')
 			]),
-			content
+			content,
+			E('details', {}, [
+				E('summary', {}, _('Service actions')),
+				E('div', { 'class': 'pkc-tools' }, [
+					commandButton('restart', _('Restart service')),
+					commandButton('cleanup', _('Disable traffic routing'), 'cbi-button-remove')
+				])
+			])
 		]);
 	}
 });

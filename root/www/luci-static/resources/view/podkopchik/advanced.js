@@ -50,7 +50,7 @@ function migrationPanel() {
 	}));
 	migrate.addEventListener('click', ui.createHandlerFn(null, function() {
 		ui.showModal(_('Migrate to Native'), [
-			E('p', {}, _('Apply the saved settings to the LAN and enable Native routing? Verify DNS and internet access, then confirm on Status.')),
+			E('p', {}, _('Apply the saved settings to the LAN and enable Native routing? Verify DNS and internet access, then confirm on Overview.')),
 			E('div', { 'class': 'right' }, [
 				E('button', { 'class': 'btn', click: ui.hideModal }, _('Cancel')),
 				' ', E('button', { 'class': 'btn cbi-button-apply', click: ui.createHandlerFn(null, function() {
@@ -58,11 +58,11 @@ function migrationPanel() {
 					check.disabled = validate.disabled = migrate.disabled = true;
 					return runRuntime(['native-migrate']).then(function(res) {
 						if (!JSON.parse(res).pending) throw new Error();
-						status.textContent = _('Native Apply is pending. Open Status and confirm the configuration before the rollback deadline.');
+						status.textContent = _('Native Apply is pending. Open Overview and confirm the configuration before the rollback deadline.');
 						return routing.notifyApply(res);
 					}).catch(function() {
 						check.disabled = false;
-						status.textContent = _('Migration did not return an Apply token. Check Status before retrying.');
+						status.textContent = _('Migration did not return an Apply token. Check Overview before retrying.');
 					});
 				}) }, _('Migrate to Native'))
 			])
@@ -71,6 +71,20 @@ function migrationPanel() {
 	return E('div', { 'class': 'cbi-section' }, [
 		E('h3', _('Legacy to Native migration')), check, ' ', validate, ' ', migrate, status
 	]);
+}
+
+// Keep LuCI's original controls, bindings and dependency classes intact.
+function foldSettings(node, title, names) {
+	if (!node.querySelector) return;
+	var rows = names.map(function(name) {
+		return node.querySelector('.cbi-value[data-name="' + name + '"]');
+	});
+	if (!rows.every(function(row) { return row && row.parentNode === rows[0].parentNode; })) return;
+	var section = E('details', { 'class': 'pkc-settings' }, [
+		E('summary', { style: 'padding:14px 0;cursor:pointer;font-weight:bold' }, title)
+	]);
+	rows[0].parentNode.insertBefore(section, rows[0]);
+	rows.forEach(function(row) { section.appendChild(row); });
 }
 
 return view.extend({
@@ -104,7 +118,7 @@ return view.extend({
 		o.default = 'legacy';
 		o.rmempty = false;
 		o.description = uci.get('podkopchik', 'main', 'native_recovery_policy') === 'repair'
-			? _('Native Apply switches the configured LAN and requires explicit confirmation on Status. Emergency recovery remains active.')
+			? _('Native Apply switches the configured LAN and requires explicit confirmation on Overview. Emergency recovery remains active.')
 			: _('Native Apply switches the configured LAN and requires explicit confirmation before the rollback deadline.');
 		if (!data || !data[1] || !data[1].available)
 			o.description += ' ' + _('Install the Native DNS component for this router architecture before enabling Universal Routing Engine.');
@@ -159,8 +173,8 @@ return view.extend({
 		o.depends('routing_engine', 'native');
 		o.cfgvalue = function() {
 			if (live.pending) return live.recovery_policy === 'repair'
-				? _('Native Apply is pending. Open Status, verify connectivity and confirm. Emergency recovery remains active.')
-				: _('Native Apply is pending. Open Status and confirm the configuration before the rollback deadline.');
+				? _('Native Apply is pending. Open Overview, verify connectivity and confirm. Emergency recovery remains active.')
+				: _('Native Apply is pending. Open Overview and confirm the configuration before the rollback deadline.');
 			if (!configured) return _('Saved routing policy is invalid.');
 			if (!active) return _('Active routing policy is unavailable.');
 			return routing.differs(active, configured) ? _('Saved routing policy differs from the active policy. Apply is required.') : _('Saved and active routing policies match.');
@@ -252,7 +266,8 @@ return view.extend({
 		o.value('none', 'none');
 		o.default = 'warning';
 
-		var buttons = E('div', { 'class': 'cbi-section' }, [
+		var buttons = E('details', {}, [
+			E('summary', { style: 'padding:14px 0;cursor:pointer' }, _('Service actions')),
 			E('button', {
 				'class': 'btn cbi-button',
 				'click': ui.createHandlerFn(this, function() {
@@ -281,13 +296,24 @@ return view.extend({
 			}, _('Disable Routing'))
 		]);
 
+		var renderSection = s.render;
+		s.render = function() {
+			return renderSection.apply(this, arguments).then(function(node) {
+				foldSettings(node, _('Connection checks'), ['probe_url', 'probe_method', 'interval', 'timeout', 'fail_threshold', 'restore_threshold']);
+				foldSettings(node, _('Updates and logging'), ['github_repo', 'release_asset_prefix', 'loglevel']);
+				return node;
+			});
+		};
 		return m.render().then(function(node) {
 			return E(legacy ? [ node, migrationPanel(), buttons ] : [ node, buttons ]);
 		});
 	},
 
 	handleSave: function() {
-		return this.map.save();
+		return this.map.save().catch(function(error) {
+			document.querySelectorAll('.pkc-settings').forEach(function(section) { section.open = true; });
+			throw error;
+		});
 	},
 
 	handleSaveApply: function(ev, mode) {

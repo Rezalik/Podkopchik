@@ -1,6 +1,6 @@
 # Acceptance criteria for Podkopchik 0.1.0-beta
 
-AWG editor: changing one server port must preserve the other peers and secrets. Reject stale revisions, invalid ports/MTU and peer count changes. Native save must not restart tunnels or activate the candidate; apply it separately from Status.
+AWG editor: changing one server port must preserve the other peers and secrets. Reject stale revisions, invalid ports/MTU and peer count changes. Native save must not restart tunnels or activate the candidate; apply it separately from Overview.
 The save must tolerate brief Native watch contention, release the management lock while waiting and leave the profile untouched on timeout or pending Apply.
 
 Public documentation must distinguish the currently verified Xiaomi Native
@@ -59,7 +59,9 @@ emergency mechanism or wider device admission is part of stage 1.
 - root/usr/libexec/podkopchik/health_check.sh
 - root/usr/share/luci/menu.d/luci-app-podkopchik.json
 - root/usr/share/rpcd/acl.d/luci-app-podkopchik.json
-- LuCI JS views for Status, Proxy Links, Presets, Domain Groups, IP Rules, Exclusions, LAN Devices, DNS, Updates, Logs, Advanced
+- Five top-level LuCI entries: Overview, Connections, Rules, Devices and System. All twelve views and old bookmarks resolve under the Podkopchik ACL.
+- Native Overview shows pending actions without expanding details. A configured group link opens its editor. Filtering by domain or CIDR never removes hidden rules; a validation error reveals the affected group.
+- Check narrow screens: group fields, AWG actions and status text fit without horizontal scrolling. Role, availability and connection checks stay visible; deletion still requires confirmation.
 
 ## Functional requirements
 
@@ -73,7 +75,7 @@ emergency mechanism or wider device admission is part of stage 1.
 - Support manual override.
 - Route domain groups to the automatic proxy group, a specific proxy, or direct.
 - Route destination IP/CIDR to proxy groups.
-- Add presets for Telegram, YouTube, Instagram, TikTok, X / Twitter, Discord, OpenAI / ChatGPT / Codex, Claude Code, Canva, and Sony PlayStation.
+- Add presets for Telegram, YouTube, Instagram, TikTok, X / Twitter, Discord, OpenAI / ChatGPT / Codex, Claude Code, Canva, Sony PlayStation, Gorilla Tag, and Roblox.
 - Presets create ordinary editable `domain_rule` and `ip_rule` sections; they must not introduce a separate routing system.
 - Presets must skip duplicates by rule type, value, and target, and report added and skipped counts.
 - LuCI Save & Apply on routing-affecting pages, including Proxy Links, Domain Groups, IP Rules, Exclusions, LAN Devices, DNS, and Advanced settings, and Add preset on Presets, updates the active runtime state through the Podkopchik apply/cleanup path when routing is active; manual SSH apply is not required.
@@ -124,6 +126,14 @@ emergency mechanism or wider device admission is part of stage 1.
 - Sony PlayStation creates one editable domain group for `playstation.com`,
   `playstation.net`, and `sonyentertainmentnetwork.com`, respects the selected
   target, and adds no IP rules or shared CDN domains.
+- Gorilla Tag creates one editable `gorilla_tag` group on the selected target
+  with only `gorillatagvr.com` and `63fdd.playfabapi.com`. Adding it twice
+  must not duplicate rules or change PlayStation, Roblox, IP or device rules.
+  Actual PS5 sign-in and multiplayer require separate live checks.
+- Roblox creates one editable `roblox` group for `roblox.com`, `rbxcdn.com`,
+  and `roblox-api.arkoselabs.com`, plus one `128.116.0.0/17` IP rule on the
+  same target. Adding it must not change PlayStation or LAN device rules.
+  Verify UDP replies separately from HTTPS and actual game entry.
 - Re-applying the same preset to the same target adds no duplicates.
 - Presets can target the automatic proxy group, an existing proxy group, a specific proxy outbound, or direct.
 - OpenAI / ChatGPT / Codex, Canva, Discord, and CDN domain lists are editable starting points because service hostnames can change.
@@ -157,7 +167,7 @@ The FakeDNS MVP must not add UDP TPROXY or UDP/443 blocking.
 
 LuCI acceptance:
 
-- Podkopchik -> DNS exposes Enable FakeDNS, Hijack LAN DNS queries, FakeDNS port, FakeDNS IPv4 pool, FakeDNS pool size, and FakeDNS listen address.
+- Podkopchik -> System -> DNS exposes Enable FakeDNS, Hijack LAN DNS queries, FakeDNS port, FakeDNS IPv4 pool, FakeDNS pool size, and FakeDNS listen address.
 - FakeDNS remains disabled by default.
 - FakeDNS-dependent fields are shown only when FakeDNS is enabled.
 - Save & Apply on the DNS page saves UCI and runs the Podkopchik runtime apply path.
@@ -624,7 +634,7 @@ LuCI/runtime alignment regression checks:
 - Native DNS uses Native UCI fields and live listener/pool values; Legacy
   retains its FakeDNS controls with FakeDNS off by default.
 - Every Save & Apply/preset path calls the existing backend action and surfaces
-  pending confirmation. Status refresh accepts Native's list of cards as DOM.
+  pending confirmation. Overview refresh accepts Native's list of DOM nodes.
 - Confirmation stays manual; repair-mode emergency recovery needs an explicit
   second confirmation and is not described as ordinary timer rollback.
 - Russian coverage includes the shared LuCI module and the rebuilt real LMO.
@@ -666,6 +676,9 @@ Permanent Native release gates:
 - Same-boot lease restore, cross-boot fresh validation, TTL expiry, stable
   identities, torn journals, pool exhaustion and shared-CDN cached-IP controls
   preserve Strict; DNS failure must not issue an unclassified protected IP.
+- At the history ceiling, a multi-address reply must preserve live and renewed
+  bindings across compaction and restart. A failed journal replacement or a
+  full live set must not advance the watermark or publish nft entries.
 - Owned cleanup/manual OFF persists at boot. Old/new synthetic addresses are
   absent on virtual WAN, with positive direct/tunnel capture controls.
 - Reproducible ARM64 artifacts, manifest, file ownership, LMO and full source

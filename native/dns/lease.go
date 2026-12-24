@@ -218,8 +218,6 @@ func (p *publisher) publishName(ctx context.Context, group int, ips []netip.Addr
 				if v.Boot == stamp.Boot && v.Until > int64(stamp.Uptime) {
 					b.until = maxTime(b.until, now.Add(time.Duration(v.Until)-stamp.Uptime))
 				}
-			} else if len(p.ledger.history)+len(bindings) >= maxHistory {
-				return nil, errors.New("DNS binding history exhausted")
 			}
 		}
 		if !b.until.After(now) {
@@ -244,15 +242,22 @@ func (p *publisher) publishName(ctx context.Context, group int, ips []netip.Addr
 		bindings = append(bindings, b)
 		fake = append(fake, b.fake)
 	}
+	var records []savedBinding
 	if p.policy.Persistent {
-		var extra int64
+		records = make([]savedBinding, 0, len(bindings))
 		for _, b := range bindings {
-			v := savedBinding{Name: name, Policy: p.policy.Groups[group].Policy, Real: b.real.String(), Fake: b.fake.String(), Boot: stamp.Boot, Until: int64(stamp.Uptime + time.Until(b.until))}
-			extra += p.ledger.recordDelta(v)
+			records = append(records, savedBinding{Name: name, Policy: p.policy.Groups[group].Policy,
+				Real: b.real.String(), Fake: b.fake.String(), Boot: stamp.Boot, Until: int64(stamp.Uptime + b.until.Sub(now))})
 		}
-		if p.ledger.historyBytes+extra > maxHistoryBytes {
-			return nil, errors.New("DNS binding history capacity exhausted")
+		if err := p.ledger.reserveHistory(stamp, records); err != nil {
+			if !errors.Is(err, errHistoryFull) {
+				p.poisoned = true
+			}
+			return nil, err
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	if next != p.ledger.data {
 		if err := p.ledger.save(next); err != nil {
@@ -264,10 +269,9 @@ func (p *publisher) publishName(ctx context.Context, group int, ips []netip.Addr
 	if err := p.commit(ctx, bindings, time.Now()); err != nil {
 		return nil, err
 	}
-	for _, b := range bindings {
+	for i, b := range bindings {
 		if p.policy.Persistent {
-			v := savedBinding{Name: name, Policy: p.policy.Groups[group].Policy, Real: b.real.String(), Fake: b.fake.String(), Boot: stamp.Boot, Until: int64(stamp.Uptime + time.Until(b.until))}
-			if err := p.ledger.record(v); err != nil {
+			if err := p.ledger.record(records[i]); err != nil {
 				p.poisoned = true
 				return nil, err
 			}
